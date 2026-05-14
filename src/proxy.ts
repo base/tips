@@ -19,18 +19,22 @@ export function proxy(request: NextRequest) {
     });
   }
 
-  // Subdomain routing: faucet.vibes.base.org/* → /faucet/*
-  if (host === `faucet.${DOMAIN}` && !path.startsWith("/faucet")) {
-    const url = request.nextUrl.clone();
-    url.pathname = `/faucet${path === "/" ? "" : path}`;
-    return NextResponse.rewrite(url);
-  }
+  // Subdomain routing — only rewrite page paths, not /api/* which routes
+  // correctly regardless of which subdomain the request originates from.
+  if (!path.startsWith("/api")) {
+    // faucet.vibes.base.org/* → /faucet/*
+    if (host === `faucet.${DOMAIN}` && !path.startsWith("/faucet")) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/faucet${path === "/" ? "" : path}`;
+      return NextResponse.rewrite(url);
+    }
 
-  // Subdomain routing: explorer.vibes.base.org/* → /explorer/*
-  if (host === `explorer.${DOMAIN}` && !path.startsWith("/explorer")) {
-    const url = request.nextUrl.clone();
-    url.pathname = `/explorer${path === "/" ? "" : path}`;
-    return NextResponse.rewrite(url);
+    // explorer.vibes.base.org/* → /explorer/*
+    if (host === `explorer.${DOMAIN}` && !path.startsWith("/explorer")) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/explorer${path === "/" ? "" : path}`;
+      return NextResponse.rewrite(url);
+    }
   }
 
   const response = NextResponse.next();
