@@ -181,7 +181,7 @@ function TransactionRow({
   );
 
   if (hasBundle) {
-    return <Link href={`/bundles/${tx.bundleId}`}>{content}</Link>;
+    return <Link href={`/tips/bundles/${tx.bundleId}`}>{content}</Link>;
   }
 
   return content;
@@ -331,7 +331,7 @@ export default function BlockPage({ params }: PageProps) {
         <div className="max-w-5xl mx-auto px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Link
-              href="/"
+              href="/tips"
               className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-gray-100 transition-colors text-gray-500 hover:text-gray-900"
               title="Back to search"
             >
@@ -352,7 +352,7 @@ export default function BlockPage({ params }: PageProps) {
             </Link>
             <div className="h-6 w-px bg-gray-200" />
             <Link
-              href="/"
+              href="/tips"
               className="font-semibold text-gray-900 hover:text-blue-600 transition-colors"
             >
               TIPS
@@ -363,7 +363,7 @@ export default function BlockPage({ params }: PageProps) {
                 <div className="flex items-center gap-1">
                   {Number(data.number) > 0 ? (
                     <Link
-                      href={`/block/${Number(data.number) - 1}`}
+                      href={`/tips/block/${Number(data.number) - 1}`}
                       className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-gray-100 transition-colors text-gray-500 hover:text-gray-900"
                       title="Previous block"
                     >
@@ -401,7 +401,7 @@ export default function BlockPage({ params }: PageProps) {
                     </span>
                   )}
                   <Link
-                    href={`/block/${Number(data.number) + 1}`}
+                    href={`/tips/block/${Number(data.number) + 1}`}
                     className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-gray-100 transition-colors text-gray-500 hover:text-gray-900"
                     title="Next block"
                   >

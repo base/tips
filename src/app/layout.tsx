@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TIPS",
-  description: "A beautiful UI for interacting with TIPS",
+  title: "base vibenet",
+  description: "An ephemeral Base devnet for trying out in-flight features.",
 };
 
 export default function RootLayout({

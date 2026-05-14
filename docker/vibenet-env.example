@@ -1,0 +1,12 @@
+# base/ui vibenet env — UI-specific config only.
+# Infra secrets (chain IDs, faucet key, etc.) live in base/base etc/vibenet/vibenet-env.
+# This file is passed as a second --env-file to docker compose and merges with it.
+
+# === Explorer ===
+VIBESCAN_DB_PATH=/data/vibescan.db
+VIBESCAN_START_BLOCK=0
+VIBESCAN_BACKFILL_CONCURRENCY=16
+
+# === Optional: surfaced in explorer footer ===
+# VIBESCAN_PUBLIC_RPC_URL=https://rpc.vibes.base.org
+# VIBESCAN_PUBLIC_FAUCET_URL=https://faucet.vibes.base.org
