@@ -73,8 +73,18 @@ const stmts = {
     WHERE id = 0
   `),
   getBlockHash: db.prepare("SELECT hash FROM blocks WHERE number = ?"),
-  wipeAll: db.prepare("DELETE FROM blocks; DELETE FROM txs; DELETE FROM address_activity; DELETE FROM addresses; DELETE FROM cursor; DELETE FROM explorer_stats; INSERT INTO explorer_stats (id, blocks, txs, addresses) VALUES (0, 0, 0, 0)"),
 };
+
+function wipeDb() {
+  db.exec(`
+    DELETE FROM blocks;
+    DELETE FROM txs;
+    DELETE FROM address_activity;
+    DELETE FROM addresses;
+    DELETE FROM cursor;
+    UPDATE explorer_stats SET blocks=0, txs=0, addresses=0 WHERE id=0;
+  `);
+}
 
 // --- Indexing logic ---
 
