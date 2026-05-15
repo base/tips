@@ -416,17 +416,49 @@
 
 .vibenet-app .faucet-status {
   font-size: 13px;
-  line-height: 1.7;
-  color: var(--fg-dim);
+  line-height: 1.6;
 }
-.vibenet-app .faucet-status strong {
+.vibenet-app .faucet-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+}
+.vibenet-app .faucet-pill {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.vibenet-app .faucet-pill-key {
+  color: var(--fg-dim);
+  font-family: var(--mono);
+}
+.vibenet-app .faucet-pill-value {
   color: var(--fg);
+  font-family: var(--mono);
   font-weight: 600;
 }
-.vibenet-app .faucet-status code {
-  font-family: var(--mono);
+.vibenet-app .faucet-footer-links {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.vibenet-app .address-chip {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  background: var(--card);
+  color: var(--accent-hover);
   font-size: 12px;
-  word-break: break-all;
+}
+.vibenet-app .address-chip:hover {
+  border-color: var(--accent);
+  text-decoration: none;
 }
 
 .vibenet-app .faucet-form {
@@ -465,11 +497,15 @@
 .vibenet-app .drip-result:empty {
   display: none;
 }
+.vibenet-app .drip-result.pending,
 .vibenet-app .drip-result.success,
 .vibenet-app .drip-result.error {
   padding: 0.8rem 0.9rem;
   background: var(--bg-elev);
   border-color: var(--border);
+}
+.vibenet-app .drip-result.pending {
+  color: var(--fg-dim);
 }
 .vibenet-app .drip-result.success {
   border-color: rgba(74, 222, 128, 0.35);

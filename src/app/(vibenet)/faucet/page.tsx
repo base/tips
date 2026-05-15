@@ -16,10 +16,20 @@ interface FaucetStatus {
 
 type Token = "eth" | "usdv" | "nfv";
 
-interface DripResult {
-  ok: boolean;
-  message: string;
+interface DripBody {
   tx_hash?: string;
+  to?: string;
+  amount_wei?: string;
+  usdv_address?: string;
+  nfv_address?: string;
+  error?: string;
+}
+
+interface DripResult {
+  state: "pending" | "success" | "error";
+  token?: Token;
+  message?: string;
+  body?: DripBody;
 }
 
 const PROD_HOSTS = {
@@ -46,14 +56,18 @@ function buildExplorerUrl() {
     : "/explorer";
 }
 
-function weiToEth(wei: string, digits = 4): string {
-  const n = BigInt(wei);
-  const eth = Number(n) / 1e18;
-  return eth.toFixed(digits);
+function formatEth(wei: string) {
+  return (Number(BigInt(wei)) / 1e18).toFixed(4);
 }
 
-function shortAddr(a: string) {
-  return `${a.slice(0, 8)}…${a.slice(-6)}`;
+function formatUsdv(units: string) {
+  const n = Number(BigInt(units)) / 1e6;
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function shortAddress(value: string) {
+  if (!value || value.length <= 14) return value || "";
+  return `${value.slice(0, 6)}…${value.slice(-4)}`;
 }
 
 const ENDPOINTS: Record<Token, string> = {
@@ -62,16 +76,17 @@ const ENDPOINTS: Record<Token, string> = {
   nfv: "/api/vibenet/faucet/drip-nfv",
 };
 
-const LABELS: Record<Token, string> = {
-  eth: "Request ETH",
-  usdv: "Mint 1000 USDV",
-  nfv: "Mint NFV (NFT)",
+const ASSET_LABEL: Record<Token, string> = {
+  eth: "ETH",
+  usdv: "USDV",
+  nfv: "NFV",
 };
 
 export default function FaucetPage() {
   const [status, setStatus] = useState<FaucetStatus | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [address, setAddress] = useState("");
-  const [loading, setLoading] = useState<Token | null>(null);
+  const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DripResult | null>(null);
   const [homeUrl, setHomeUrl] = useState("/");
   const [explorerUrl, setExplorerUrl] = useState("/explorer");
@@ -82,9 +97,15 @@ export default function FaucetPage() {
 
     const load = () =>
       fetch("/api/vibenet/faucet/status")
-        .then((r) => r.json())
-        .then(setStatus)
-        .catch(() => null);
+        .then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
+        .then((s) => {
+          setStatus(s);
+          setStatusError(null);
+        })
+        .catch((e) => setStatusError(String(e.message ?? e)));
     load();
     const t = setInterval(load, 15_000);
     return () => clearInterval(t);
@@ -92,43 +113,51 @@ export default function FaucetPage() {
 
   const drip = async (token: Token) => {
     if (!address.match(/^0x[a-fA-F0-9]{40}$/)) {
-      setResult({ ok: false, message: "Invalid address" });
+      setResult({ state: "error", token, message: "Invalid address" });
       return;
     }
-    setLoading(token);
-    setResult(null);
+    setBusy(true);
+    setResult({ state: "pending", token });
     try {
       const res = await fetch(ENDPOINTS[token], {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ address }),
       });
-      const data = await res.json();
-      if (res.ok) {
-        const msg =
-          token === "eth"
-            ? `Sent ${weiToEth(data.amount_wei ?? "0", 4)} ETH to ${shortAddr(address)}`
-            : token === "usdv"
-              ? `Minted USDV to ${shortAddr(address)}`
-              : `Minted NFV to ${shortAddr(address)}`;
-        setResult({ ok: true, message: msg, tx_hash: data.tx_hash });
+      const body: DripBody = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const reason =
+          body.error ??
+          (res.status === 429
+            ? "rate limited — wait a minute and try again"
+            : `HTTP ${res.status}`);
+        setResult({ state: "error", token, message: reason });
       } else {
-        setResult({ ok: false, message: data.error ?? "Request failed" });
+        setResult({ state: "success", token, body });
       }
-    } catch {
-      setResult({ ok: false, message: "Network error" });
+    } catch (err) {
+      setResult({
+        state: "error",
+        token,
+        message: err instanceof Error ? err.message : String(err),
+      });
     } finally {
-      setLoading(null);
+      setBusy(false);
+      // Refresh balance after a drip
+      fetch("/api/vibenet/faucet/status")
+        .then((r) => r.json())
+        .then(setStatus)
+        .catch(() => null);
     }
   };
 
-  const cooldownLabel =
-    status &&
-    (status.ip_cooldown_secs >= 3600
-      ? `${Math.round(status.ip_cooldown_secs / 3600)}h`
-      : status.ip_cooldown_secs >= 60
-        ? `${Math.round(status.ip_cooldown_secs / 60)}m`
-        : `${status.ip_cooldown_secs}s`);
+  const ethDripLabel = status
+    ? `Request ${formatEth(status.drip_wei)} ETH`
+    : "Request ETH";
+  const usdvDripLabel =
+    status?.usdv_drip_units != null
+      ? `Request ${formatUsdv(status.usdv_drip_units)} USDV`
+      : "Request USDV";
 
   return (
     <>
@@ -150,60 +179,40 @@ export default function FaucetPage() {
         <section className="hero">
           <h1 className="page-title">Faucet</h1>
           <p className="subtitle">
-            Drip testnet ETH or mint USDV / NFV to any address.
+            Drip testnet ETH or mint USDV (Vibe USD) / NFV (NFT) to any address.
           </p>
 
           <div className="chain-card">
-            {status ? (
-              <div className="faucet-status">
-                <div>
-                  <strong>Faucet:</strong>{" "}
-                  <a
-                    href={`${explorerUrl}/address/${status.address}`}
-                    target="_blank"
-                    rel="noopener"
-                  >
-                    <code>{status.address}</code>
-                  </a>
-                </div>
-                <div>
-                  <strong>Balance:</strong>{" "}
-                  <code>{weiToEth(status.balance_wei, 2)} ETH</code> &middot;{" "}
-                  <strong>Drips:</strong>{" "}
-                  <code>{weiToEth(status.drip_wei, 4)} ETH</code> per request
-                </div>
-                <div>
-                  <strong>Cooldown:</strong> {cooldownLabel} per IP and per
-                  recipient address
-                </div>
-                {status.usdv_address && (
-                  <div>
-                    <strong>USDV:</strong>{" "}
-                    <a
-                      href={`${explorerUrl}/address/${status.usdv_address}`}
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      <code>{status.usdv_address}</code>
-                    </a>
+            <div className="faucet-status">
+              {statusError ? (
+                <span className="muted">
+                  Could not load faucet status: {statusError}
+                </span>
+              ) : !status ? (
+                <span className="muted">Loading status…</span>
+              ) : (
+                <div className="faucet-summary">
+                  <div className="faucet-pill">
+                    <span className="faucet-pill-key">ETH</span>
+                    <span className="faucet-pill-value">
+                      {formatEth(status.balance_wei)} ETH
+                    </span>
                   </div>
-                )}
-                {status.nfv_address && (
-                  <div>
-                    <strong>NFV:</strong>{" "}
-                    <a
-                      href={`${explorerUrl}/address/${status.nfv_address}`}
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      <code>{status.nfv_address}</code>
-                    </a>
+                  <div className="faucet-pill">
+                    <span className="faucet-pill-key">USDV</span>
+                    <span className="faucet-pill-value">
+                      {status.usdv_address ? "Ready to print" : "Not deployed"}
+                    </span>
                   </div>
-                )}
-              </div>
-            ) : (
-              <div className="faucet-status">Loading status…</div>
-            )}
+                  <div className="faucet-pill">
+                    <span className="faucet-pill-key">NFV</span>
+                    <span className="faucet-pill-value">
+                      {status.nfv_address ? "Ready to mint" : "Not deployed"}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <form
               className="faucet-form"
@@ -223,41 +232,104 @@ export default function FaucetPage() {
                 required
               />
               <div className="drip-buttons">
-                {(["eth", "usdv", "nfv"] as Token[]).map((token) => {
-                  const enabled =
-                    token === "eth" ||
-                    (token === "usdv" && !!status?.usdv_address) ||
-                    (token === "nfv" && !!status?.nfv_address);
-                  if (!enabled) return null;
-                  return (
-                    <button
-                      key={token}
-                      type="button"
-                      className={`request-btn ${token === "eth" ? "" : "secondary"}`}
-                      disabled={!!loading || !address}
-                      onClick={() => drip(token)}
-                    >
-                      {loading === token ? "Sending…" : LABELS[token]}
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  className="request-btn"
+                  disabled={busy || !address}
+                  onClick={() => drip("eth")}
+                >
+                  {ethDripLabel}
+                </button>
+                <button
+                  type="button"
+                  className="request-btn secondary"
+                  disabled={busy || !address || !status?.usdv_address}
+                  onClick={() => drip("usdv")}
+                >
+                  {usdvDripLabel}
+                </button>
+                {status?.nfv_address && (
+                  <button
+                    type="button"
+                    className="request-btn secondary"
+                    disabled={busy || !address}
+                    onClick={() => drip("nfv")}
+                  >
+                    Mint NFV
+                  </button>
+                )}
               </div>
             </form>
 
             {result && (
-              <div className={`drip-result ${result.ok ? "success" : "error"}`}>
-                <div className="drip-result-title">{result.message}</div>
-                {result.tx_hash && (
-                  <div className="drip-result-meta">
-                    <a
-                      className="tx-link"
-                      href={`${explorerUrl}/tx/${result.tx_hash}`}
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      {result.tx_hash}
-                    </a>
-                  </div>
+              <div className={`drip-result ${result.state}`} aria-live="polite">
+                {result.state === "pending" && result.token && (
+                  <span>
+                    {result.token === "eth"
+                      ? "Requesting ETH…"
+                      : `Minting ${ASSET_LABEL[result.token]}…`}
+                  </span>
+                )}
+                {result.state === "error" && (
+                  <span>
+                    {result.token
+                      ? `${ASSET_LABEL[result.token]} request failed`
+                      : "Request failed"}
+                    : {result.message}
+                  </span>
+                )}
+                {result.state === "success" && result.body && result.token && (
+                  <>
+                    <div className="drip-result-title">
+                      {ASSET_LABEL[result.token]} request submitted
+                    </div>
+                    <div className="drip-result-meta">
+                      Transaction{" "}
+                      <a
+                        className="tx-link"
+                        href={`${explorerUrl}/tx/${result.body.tx_hash}`}
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        {shortAddress(result.body.tx_hash ?? "")}
+                      </a>
+                      {" → "}
+                      <a
+                        className="tx-link"
+                        href={`${explorerUrl}/address/${result.body.to}`}
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        {shortAddress(result.body.to ?? "")}
+                      </a>
+                      {result.token === "usdv" && result.body.usdv_address && (
+                        <>
+                          {" via "}
+                          <a
+                            className="tx-link"
+                            href={`${explorerUrl}/address/${result.body.usdv_address}`}
+                            target="_blank"
+                            rel="noopener"
+                          >
+                            USDV
+                          </a>
+                        </>
+                      )}
+                      {result.token === "nfv" && result.body.nfv_address && (
+                        <>
+                          {" via "}
+                          <a
+                            className="tx-link"
+                            href={`${explorerUrl}/address/${result.body.nfv_address}`}
+                            target="_blank"
+                            rel="noopener"
+                          >
+                            NFV
+                          </a>
+                        </>
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -266,6 +338,38 @@ export default function FaucetPage() {
       </main>
 
       <footer className="site-footer">
+        <span className="faucet-footer-links">
+          {status?.address && (
+            <a
+              className="address-chip"
+              href={`${explorerUrl}/address/${status.address}`}
+              target="_blank"
+              rel="noopener"
+            >
+              Faucet {shortAddress(status.address)}
+            </a>
+          )}
+          {status?.usdv_address && (
+            <a
+              className="address-chip"
+              href={`${explorerUrl}/address/${status.usdv_address}`}
+              target="_blank"
+              rel="noopener"
+            >
+              USDV {shortAddress(status.usdv_address)}
+            </a>
+          )}
+          {status?.nfv_address && (
+            <a
+              className="address-chip"
+              href={`${explorerUrl}/address/${status.nfv_address}`}
+              target="_blank"
+              rel="noopener"
+            >
+              NFV {shortAddress(status.nfv_address)}
+            </a>
+          )}
+        </span>
         <span className="footer-spacer" />
         <a href="https://base.org" target="_blank" rel="noopener">
           base.org
