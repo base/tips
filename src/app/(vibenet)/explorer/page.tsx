@@ -193,11 +193,10 @@ export default function ExplorerPage() {
             ) : blocks.length === 0 ? (
               <div className="empty">No blocks yet</div>
             ) : (
-              <table>
+              <table className="live-table">
                 <thead>
                   <tr>
                     <th>Block</th>
-                    <th>Hash</th>
                     <th style={{ textAlign: "right" }}>Txs</th>
                     <th style={{ textAlign: "right" }}>Age</th>
                   </tr>
@@ -206,15 +205,18 @@ export default function ExplorerPage() {
                   {blocks.slice(0, 10).map((b) => (
                     <tr key={b.hash}>
                       <td>
-                        <Link href={`/explorer/block/${b.hash}`}>
-                          #{b.number.toLocaleString()}
+                        <Link
+                          className="row-link"
+                          href={`/explorer/block/${b.hash}`}
+                        >
+                          {b.number.toLocaleString()}
                         </Link>
                       </td>
-                      <td>
-                        <code className="addr">{shortHash(b.hash, 22)}</code>
-                      </td>
                       <td style={{ textAlign: "right" }}>{b.tx_count}</td>
-                      <td style={{ textAlign: "right" }} className="muted">
+                      <td
+                        style={{ textAlign: "right" }}
+                        className="muted nowrap"
+                      >
                         {timeAgo(b.timestamp)}
                       </td>
                     </tr>
@@ -231,7 +233,7 @@ export default function ExplorerPage() {
             ) : txs.length === 0 ? (
               <div className="empty">No transactions yet</div>
             ) : (
-              <table>
+              <table className="live-table">
                 <thead>
                   <tr>
                     <th>Hash</th>
@@ -243,21 +245,27 @@ export default function ExplorerPage() {
                   {txs.slice(0, 10).map((tx) => (
                     <tr key={tx.hash}>
                       <td>
-                        <Link href={`/explorer/tx/${tx.hash}`}>
-                          <code className="addr">{shortHash(tx.hash, 18)}</code>
+                        <Link
+                          className="row-link"
+                          href={`/explorer/tx/${tx.hash}`}
+                        >
+                          <code className="addr">{shortHash(tx.hash, 16)}</code>
                         </Link>
                       </td>
                       <td className="muted">
                         <code className="addr">
-                          {tx.from_addr.slice(0, 10)}…
+                          {tx.from_addr.slice(0, 8)}…
                           {tx.to_addr
-                            ? ` → ${tx.to_addr.slice(0, 10)}…`
+                            ? ` → ${tx.to_addr.slice(0, 8)}…`
                             : " → (create)"}
                         </code>
                       </td>
                       <td style={{ textAlign: "right" }}>
-                        <Link href={`/explorer/block/${tx.block_num}`}>
-                          #{tx.block_num.toLocaleString()}
+                        <Link
+                          className="row-link"
+                          href={`/explorer/block/${tx.block_num}`}
+                        >
+                          {tx.block_num.toLocaleString()}
                         </Link>
                       </td>
                     </tr>

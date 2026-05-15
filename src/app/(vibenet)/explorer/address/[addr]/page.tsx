@@ -101,7 +101,7 @@ export default function ExplorerAddressPage({ params }: PageProps) {
                   </td>
                   <td>
                     <Link href={`/explorer/block/${row.block_num}`}>
-                      #{row.block_num.toLocaleString()}
+                      {row.block_num.toLocaleString()}
                     </Link>
                   </td>
                   <td>

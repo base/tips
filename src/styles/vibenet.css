@@ -613,6 +613,35 @@
   overflow-wrap: anywhere;
 }
 
+/* Link affordance inside tables: subtle dotted underline by default,
+ * solid + brighter on hover. Makes block numbers and tx hashes obviously
+ * clickable without screaming for attention. */
+.vibenet-app td a,
+.vibenet-app .row-link {
+  color: var(--accent-hover);
+  text-decoration: underline;
+  text-decoration-color: rgba(61, 117, 255, 0.4);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition:
+    color 0.1s ease,
+    text-decoration-color 0.1s ease;
+}
+.vibenet-app td a:hover,
+.vibenet-app .row-link:hover {
+  color: #6e92ff;
+  text-decoration-color: #6e92ff;
+}
+
+/* Hover affordance on whole rows in live tables */
+.vibenet-app .live-table tbody tr:hover {
+  background: var(--card-hover);
+}
+
+.vibenet-app .nowrap {
+  white-space: nowrap;
+}
+
 .vibenet-app .kv {
   display: grid;
   grid-template-columns: 140px 1fr;

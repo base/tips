@@ -64,7 +64,7 @@ export default function ExplorerBlockPage({ params }: PageProps) {
 
       <main className="wide">
         <h1 className="page-title">
-          {num !== null ? `Block #${num.toLocaleString()}` : "Block"}
+          {num !== null ? `Block ${num.toLocaleString()}` : "Block"}
         </h1>
         {loading && <p className="muted">Loading…</p>}
         {error && <div className="empty">{error}</div>}

@@ -97,7 +97,7 @@ export default function ExplorerTxPage({ params }: PageProps) {
               <dt>Block</dt>
               <dd>
                 <Link href={`/explorer/block/${tx.blockHash}`}>
-                  #{blockNum?.toLocaleString()}
+                  {blockNum?.toLocaleString()}
                 </Link>
               </dd>
               <dt>From</dt>
