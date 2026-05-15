@@ -237,7 +237,8 @@ export default function ExplorerPage() {
                 <thead>
                   <tr>
                     <th>Hash</th>
-                    <th>From → To</th>
+                    <th>From</th>
+                    <th>To</th>
                     <th style={{ textAlign: "right" }}>Block</th>
                   </tr>
                 </thead>
@@ -249,16 +250,32 @@ export default function ExplorerPage() {
                           className="row-link"
                           href={`/explorer/tx/${tx.hash}`}
                         >
-                          <code className="addr">{shortHash(tx.hash, 16)}</code>
+                          <code className="addr">{shortHash(tx.hash, 12)}</code>
                         </Link>
                       </td>
-                      <td className="muted">
-                        <code className="addr">
-                          {tx.from_addr.slice(0, 8)}…
-                          {tx.to_addr
-                            ? ` → ${tx.to_addr.slice(0, 8)}…`
-                            : " → (create)"}
-                        </code>
+                      <td>
+                        <Link
+                          className="row-link"
+                          href={`/explorer/address/${tx.from_addr}`}
+                        >
+                          <code className="addr">
+                            {tx.from_addr.slice(0, 8)}…
+                          </code>
+                        </Link>
+                      </td>
+                      <td>
+                        {tx.to_addr ? (
+                          <Link
+                            className="row-link"
+                            href={`/explorer/address/${tx.to_addr}`}
+                          >
+                            <code className="addr">
+                              {tx.to_addr.slice(0, 8)}…
+                            </code>
+                          </Link>
+                        ) : (
+                          <em className="muted">(create)</em>
+                        )}
                       </td>
                       <td style={{ textAlign: "right" }}>
                         <Link

@@ -23,11 +23,19 @@ export async function GET(
   const { hash } = await params;
   try {
     const client = getClient();
-    const [tx, receipt] = await Promise.all([
+    const [tx, receipt, block] = await Promise.all([
       client.getTransaction({ hash: hash as `0x${string}` }),
       client
         .getTransactionReceipt({ hash: hash as `0x${string}` })
         .catch(() => null),
+      // We need the block timestamp for the tx detail page
+      client
+        .getTransaction({ hash: hash as `0x${string}` })
+        .then((t) =>
+          t.blockNumber
+            ? client.getBlock({ blockNumber: t.blockNumber }).catch(() => null)
+            : null,
+        ),
     ]);
 
     if (!tx) {
@@ -37,15 +45,33 @@ export async function GET(
       );
     }
 
+    const gasUsed = receipt?.gasUsed
+      ? `0x${receipt.gasUsed.toString(16)}`
+      : null;
+    const effectiveGasPrice = receipt?.effectiveGasPrice
+      ? `0x${receipt.effectiveGasPrice.toString(16)}`
+      : null;
+    const fee =
+      receipt?.gasUsed && receipt?.effectiveGasPrice
+        ? `0x${(receipt.gasUsed * receipt.effectiveGasPrice).toString(16)}`
+        : null;
+    const contractAddress = receipt?.contractAddress ?? null;
+
     return NextResponse.json({
       hash: tx.hash,
       blockHash: tx.blockHash,
       blockNumber: tx.blockNumber ? `0x${tx.blockNumber.toString(16)}` : null,
+      timestamp: block?.timestamp ? `0x${block.timestamp.toString(16)}` : null,
       from: tx.from,
       to: tx.to,
       value: `0x${tx.value.toString(16)}`,
       gas: `0x${tx.gas.toString(16)}`,
       gasPrice: tx.gasPrice ? `0x${tx.gasPrice.toString(16)}` : "0x0",
+      gasUsed,
+      effectiveGasPrice,
+      fee,
+      type: tx.type ?? null,
+      typeHex: tx.typeHex ?? (typeof tx.type === "string" ? tx.type : null),
       nonce: `0x${tx.nonce.toString(16)}`,
       input: tx.input,
       transactionIndex:
@@ -54,10 +80,17 @@ export async function GET(
           : null,
       status:
         receipt?.status === "success"
-          ? 1
+          ? "ok"
           : receipt?.status === "reverted"
-            ? 0
-            : undefined,
+            ? "fail"
+            : "pending",
+      contractAddress,
+      logs: (receipt?.logs ?? []).map((log) => ({
+        address: log.address,
+        topics: log.topics,
+        data: log.data,
+        logIndex: log.logIndex,
+      })),
     });
   } catch (e) {
     const msg = String(e);

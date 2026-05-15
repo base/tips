@@ -63,36 +63,39 @@ export default function ExplorerBlockPage({ params }: PageProps) {
       </header>
 
       <main className="wide">
-        <h1 className="page-title">
-          {num !== null ? `Block ${num.toLocaleString()}` : "Block"}
-        </h1>
+        <h1>Block {num !== null ? num.toLocaleString() : ""}</h1>
+        {block && (
+          <p className="hash">
+            <code>{block.hash}</code>
+          </p>
+        )}
         {loading && <p className="muted">Loading…</p>}
         {error && <div className="empty">{error}</div>}
         {block && (
           <>
-            <dl className="kv">
-              <dt>Hash</dt>
-              <dd>
-                <code className="addr">{block.hash}</code>
-              </dd>
+            <dl className="detail">
               <dt>Number</dt>
               <dd>{num?.toLocaleString()}</dd>
               <dt>Timestamp</dt>
               <dd>{ts}</dd>
               <dt>Miner</dt>
               <dd>
-                <Link href={`/explorer/address/${block.miner}`}>
-                  <code className="addr">{block.miner}</code>
-                </Link>
+                <code>
+                  <Link href={`/explorer/address/${block.miner}`}>
+                    {block.miner}
+                  </Link>
+                </code>
               </dd>
               <dt>Parent</dt>
               <dd>
                 {num && num > 0 ? (
-                  <Link href={`/explorer/block/${block.parentHash}`}>
-                    <code className="addr">{block.parentHash}</code>
-                  </Link>
+                  <code>
+                    <Link href={`/explorer/block/${block.parentHash}`}>
+                      {block.parentHash}
+                    </Link>
+                  </code>
                 ) : (
-                  <code className="addr">{block.parentHash}</code>
+                  <code>{block.parentHash}</code>
                 )}
               </dd>
               <dt>Gas Used</dt>
@@ -109,12 +112,12 @@ export default function ExplorerBlockPage({ params }: PageProps) {
 
             <h2>Transactions ({block.transactions.length})</h2>
             {block.transactions.length === 0 ? (
-              <div className="empty">No transactions in this block</div>
+              <p className="empty">No transactions in this block.</p>
             ) : (
               <table>
                 <thead>
                   <tr>
-                    <th>#</th>
+                    <th style={{ width: 40 }}>#</th>
                     <th>Hash</th>
                   </tr>
                 </thead>
@@ -123,9 +126,9 @@ export default function ExplorerBlockPage({ params }: PageProps) {
                     <tr key={txHash}>
                       <td className="muted">{i}</td>
                       <td>
-                        <Link href={`/explorer/tx/${txHash}`}>
-                          <code className="addr">{txHash}</code>
-                        </Link>
+                        <code>
+                          <Link href={`/explorer/tx/${txHash}`}>{txHash}</Link>
+                        </code>
                       </td>
                     </tr>
                   ))}

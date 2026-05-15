@@ -15,6 +15,15 @@ interface ActivityRow {
   token: string | null;
 }
 
+interface AddressDetail {
+  address: string;
+  balance_wei: string;
+  nonce: number;
+  is_contract: boolean;
+  code_size: number;
+  activity: ActivityRow[];
+}
+
 const ROLE_LABELS: Record<number, string> = {
   0: "sender",
   1: "recipient",
@@ -23,10 +32,21 @@ const ROLE_LABELS: Record<number, string> = {
   4: "token-to",
 };
 
+function shortHash(h: string, n = 12): string {
+  if (!h || h.length <= n + 4) return h;
+  return `${h.slice(0, n)}…${h.slice(-4)}`;
+}
+
+function weiToEth(hex: string): string {
+  const n = BigInt(hex);
+  if (n === 0n) return "0 ETH";
+  const eth = Number(n) / 1e18;
+  return `${eth.toFixed(6)} ETH`;
+}
+
 export default function ExplorerAddressPage({ params }: PageProps) {
   const [addr, setAddr] = useState("");
-  const [balance, setBalance] = useState<string | null>(null);
-  const [activity, setActivity] = useState<ActivityRow[]>([]);
+  const [data, setData] = useState<AddressDetail | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -38,17 +58,10 @@ export default function ExplorerAddressPage({ params }: PageProps) {
     setLoading(true);
     fetch(`/api/vibenet/explorer/address/${addr}`)
       .then((r) => r.json())
-      .then((data) => {
-        setBalance(data.balance_wei ?? null);
-        setActivity(data.activity ?? []);
-      })
+      .then(setData)
       .catch(() => null)
       .finally(() => setLoading(false));
   }, [addr]);
-
-  const ethBalance = balance
-    ? (Number(BigInt(balance)) / 1e18).toFixed(6)
-    : null;
 
   return (
     <>
@@ -63,60 +76,77 @@ export default function ExplorerAddressPage({ params }: PageProps) {
       </header>
 
       <main className="wide">
-        <h1 className="page-title">Address</h1>
-        <p className="subtitle">
+        <h1>Address</h1>
+        <p className="hash">
           <code>{addr}</code>
         </p>
 
-        <dl className="kv" style={{ marginBottom: 24 }}>
-          <dt>Balance</dt>
-          <dd>{ethBalance !== null ? `${ethBalance} ETH` : "—"}</dd>
-          <dt>Activity</dt>
-          <dd>{activity.length} entries indexed</dd>
-        </dl>
+        {loading && <p className="muted">Loading…</p>}
 
-        <h2>Recent Activity</h2>
-        {loading ? (
-          <div className="empty">Loading…</div>
-        ) : activity.length === 0 ? (
-          <div className="empty">No activity found</div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Role</th>
-                <th>Tx Hash</th>
-                <th>Block</th>
-                <th>Token</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activity.map((row) => (
-                <tr key={`${row.tx_hash}-${row.role}-${row.log_index}`}>
-                  <td className="muted">{ROLE_LABELS[row.role] ?? row.role}</td>
-                  <td>
-                    <Link href={`/explorer/tx/${row.tx_hash}`}>
-                      <code className="addr">{row.tx_hash}</code>
-                    </Link>
-                  </td>
-                  <td>
-                    <Link href={`/explorer/block/${row.block_num}`}>
-                      {row.block_num.toLocaleString()}
-                    </Link>
-                  </td>
-                  <td>
-                    {row.token ? (
-                      <Link href={`/explorer/address/${row.token}`}>
-                        <code className="addr">{row.token.slice(0, 10)}…</code>
-                      </Link>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {data && (
+          <>
+            <dl className="detail">
+              <dt>Type</dt>
+              <dd>
+                {data.is_contract
+                  ? `Contract (${data.code_size.toLocaleString()} bytes)`
+                  : "EOA"}
+              </dd>
+              <dt>Balance</dt>
+              <dd>{weiToEth(data.balance_wei)}</dd>
+              <dt>Nonce</dt>
+              <dd>{data.nonce.toString()}</dd>
+            </dl>
+
+            <h2>Activity</h2>
+            {data.activity.length === 0 ? (
+              <p className="empty">No activity indexed yet.</p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Block</th>
+                    <th>Tx</th>
+                    <th>Role</th>
+                    <th>Detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.activity.map((row) => (
+                    <tr key={`${row.tx_hash}-${row.role}-${row.log_index}`}>
+                      <td>
+                        <Link href={`/explorer/block/${row.block_num}`}>
+                          {row.block_num.toLocaleString()}
+                        </Link>
+                      </td>
+                      <td>
+                        <code>
+                          <Link href={`/explorer/tx/${row.tx_hash}`}>
+                            {shortHash(row.tx_hash, 12)}
+                          </Link>
+                        </code>
+                      </td>
+                      <td>{ROLE_LABELS[row.role] ?? row.role}</td>
+                      <td>
+                        {row.token ? (
+                          <>
+                            via{" "}
+                            <code>
+                              <Link href={`/explorer/address/${row.token}`}>
+                                {shortHash(row.token, 8)}
+                              </Link>
+                            </code>
+                          </>
+                        ) : (
+                          <span className="dim">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
         )}
       </main>
     </>

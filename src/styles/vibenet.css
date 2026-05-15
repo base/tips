@@ -125,7 +125,9 @@
   max-width: 1200px;
 }
 
-.vibenet-app main section + section {
+/* Only top-level sections get the spacing — sections inside grids
+ * (e.g. .two-col on the explorer home) align to the top of their cell. */
+.vibenet-app main > section + section {
   margin-top: 2.5rem;
 }
 .vibenet-app main h2 {
@@ -642,33 +644,156 @@
   white-space: nowrap;
 }
 
-.vibenet-app .kv {
+/* Detail pages: dl with 160px label column + 1fr value column.
+ * Used on tx, address, and block detail pages. */
+.vibenet-app .detail {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: 160px 1fr;
   gap: 8px 16px;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 12px 16px;
+  padding: 16px 20px;
+  margin: 16px 0;
 }
-.vibenet-app .kv dt {
+.vibenet-app .detail dt {
   color: var(--fg-dim);
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 500;
 }
-.vibenet-app .kv dd {
+.vibenet-app .detail dd {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Subtitle / hash header under <h1> */
+.vibenet-app p.hash {
   font-family: var(--mono);
+  color: var(--fg-dim);
+  overflow-wrap: anywhere;
+  margin: 4px 0 0;
+}
+
+.vibenet-app .dim {
+  color: var(--fg-dim);
+}
+
+/* Status pill colors used on tx detail */
+.vibenet-app .status-ok,
+.vibenet-app .status-success {
+  color: #4ade80;
+}
+.vibenet-app .status-fail {
+  color: #f87171;
+}
+.vibenet-app .status-pending {
+  color: var(--fg-dim);
+}
+
+/* Action button row above the detail block */
+.vibenet-app .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+.vibenet-app .btn {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  padding: 6px 12px;
+  border-radius: 4px;
   font-size: 13px;
+  text-decoration: none;
+  transition: border-color 0.1s ease;
+  cursor: pointer;
+  display: inline-block;
+}
+.vibenet-app .btn:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+/* Expandable input field on the tx page */
+.vibenet-app .input-details summary {
+  cursor: pointer;
+  list-style: revert;
+  color: var(--fg);
+}
+.vibenet-app .input-details summary code {
+  color: var(--fg-dim);
+}
+.vibenet-app .input-details[open] summary {
+  margin-bottom: 8px;
+}
+
+.vibenet-app pre.raw {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin: 8px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre-wrap;
   word-break: break-all;
+  max-height: 70vh;
+}
+
+/* Logs section on tx page */
+.vibenet-app .log {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin: 8px 0;
+}
+.vibenet-app .log-header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vibenet-app .log-index {
+  color: var(--fg-dim);
+  font-family: var(--mono);
+}
+.vibenet-app .log .topics {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.vibenet-app .log .topics li {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg-dim);
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.vibenet-app .log .data {
+  font-size: 12px;
+  color: var(--fg-dim);
+  overflow-wrap: anywhere;
+}
+.vibenet-app .event-badge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(0, 82, 255, 0.45);
+  background: rgba(0, 82, 255, 0.14);
+  color: var(--fg);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .vibenet-app .empty {
   padding: 24px;
   text-align: center;
   color: var(--fg-dim);
+  font-style: italic;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 6px;

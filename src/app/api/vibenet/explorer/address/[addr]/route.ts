@@ -28,14 +28,22 @@ export async function GET(
 
   try {
     const client = getClient();
-    const [balance, activity] = await Promise.all([
+    const [balance, code, nonce, activity] = await Promise.all([
       client.getBalance({ address: addr }),
+      client.getCode({ address: addr }).catch(() => undefined),
+      client.getTransactionCount({ address: addr }).catch(() => 0),
       Promise.resolve(getAddressActivity(addr)),
     ]);
+
+    const codeBytes = code && code !== "0x" ? (code.length - 2) / 2 : 0;
+    const isContract = codeBytes > 0;
 
     return NextResponse.json({
       address: addr,
       balance_wei: `0x${balance.toString(16)}`,
+      nonce,
+      is_contract: isContract,
+      code_size: codeBytes,
       activity,
     });
   } catch (e) {
