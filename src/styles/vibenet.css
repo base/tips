@@ -1,0 +1,662 @@
+/* base vibenet — landing, faucet, explorer.
+ *
+ * Palette + type approximates docs.base.org: near-black canvas, Base Blue
+ * accent (#0052FF), thin borders, generous whitespace, system sans for
+ * prose and a mono stack for anything hex.
+ *
+ * Body styles are scoped to .vibenet-app so they don't bleed into
+ * non-vibenet routes (e.g. /tips).
+ */
+
+.vibenet-app {
+  --bg: #0a0b0f;
+  --bg-elev: #0f121a;
+  --card: #12151d;
+  --card-hover: #161a24;
+  --border: #1f2330;
+  --border-strong: #2a3040;
+  --fg: #ffffff;
+  --fg-dim: #8a93a6;
+  --fg-dimmer: #5b6478;
+  --accent: #0052ff;
+  --accent-hover: #3d75ff;
+  --accent-dim: #002a80;
+  --ok: #4ade80;
+  --err: #f87171;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans:
+    -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui,
+    sans-serif;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  line-height: 1.55;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.vibenet-app *,
+.vibenet-app *::before,
+.vibenet-app *::after {
+  box-sizing: border-box;
+}
+
+.vibenet-app a {
+  color: var(--accent-hover);
+  text-decoration: none;
+}
+.vibenet-app a:hover {
+  color: #6e92ff;
+  text-decoration: underline;
+}
+
+/* ---------- header / nav ------------------------------------------------ */
+
+.vibenet-app .site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 18px 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  backdrop-filter: blur(6px);
+}
+
+.vibenet-app .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: 0.01em;
+}
+.vibenet-app .brand:hover {
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.vibenet-app .brand-mark {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  background: var(--accent);
+  border-radius: 4px;
+}
+
+.vibenet-app .site-nav {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  font-size: 14px;
+}
+.vibenet-app .site-nav a,
+.vibenet-app .site-nav .current {
+  color: var(--fg-dim);
+  padding: 4px 2px;
+  border-bottom: 1px solid transparent;
+}
+.vibenet-app .site-nav a:hover {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+  text-decoration: none;
+}
+.vibenet-app .site-nav .current {
+  color: var(--fg);
+}
+
+/* ---------- layout ------------------------------------------------------ */
+
+.vibenet-app main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2.5rem 28px 3rem;
+}
+.vibenet-app main.wide {
+  max-width: 1200px;
+}
+
+.vibenet-app main section + section {
+  margin-top: 2.5rem;
+}
+.vibenet-app main h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0 0 1rem;
+  letter-spacing: -0.01em;
+}
+.vibenet-app main h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.vibenet-app .muted {
+  color: var(--fg-dim);
+}
+.vibenet-app .small {
+  font-size: 13px;
+}
+
+/* ---------- hero / chain card ------------------------------------------- */
+
+.vibenet-app .hero {
+  margin-bottom: 0.5rem;
+}
+
+.vibenet-app .page-title {
+  font-size: 2rem;
+  margin: 0 0 0.25rem;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+.vibenet-app .subtitle {
+  margin: 0 0 1.25rem;
+  color: var(--fg-dim);
+  font-size: 1.05rem;
+}
+
+.vibenet-app .chain-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.15rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.vibenet-app .chain-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 1rem;
+  align-items: center;
+  font-size: 14px;
+  min-height: 28px;
+}
+
+.vibenet-app .chain-label {
+  color: var(--fg-dim);
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+.vibenet-app .chain-value {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--fg);
+  overflow: hidden;
+}
+
+.vibenet-app code {
+  font-family: var(--mono);
+  background: transparent;
+  padding: 0;
+  color: var(--fg);
+}
+
+.vibenet-app button.chain-value.copyable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 4px 8px;
+  margin: 0;
+  border-radius: 6px;
+  color: var(--fg);
+  text-align: left;
+  font-weight: 400;
+  cursor: pointer;
+  min-width: 0;
+  transition:
+    background 0.1s ease,
+    border-color 0.1s ease;
+}
+.vibenet-app button.chain-value.copyable:hover {
+  background: var(--bg-elev);
+  border-color: var(--border);
+}
+.vibenet-app button.chain-value.copyable.copied {
+  border-color: var(--ok);
+}
+.vibenet-app .copy-hint {
+  font-family: var(--sans);
+  font-size: 11px;
+  color: var(--fg-dimmer);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0;
+  transition:
+    opacity 0.1s ease,
+    color 0.1s ease;
+  flex-shrink: 0;
+}
+.vibenet-app button.chain-value.copyable:hover .copy-hint,
+.vibenet-app button.chain-value.copyable:focus-visible .copy-hint,
+.vibenet-app button.chain-value.copyable.copied .copy-hint {
+  opacity: 1;
+}
+.vibenet-app button.chain-value.copyable.copied .copy-hint {
+  color: var(--ok);
+}
+.vibenet-app a.chain-value {
+  display: block;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.vibenet-app .truncate {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  min-width: 0;
+}
+
+.vibenet-app .chain-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.4rem;
+}
+
+.vibenet-app .notice {
+  margin: 0.25rem 0 0;
+  color: var(--fg-dim);
+}
+
+/* ---------- features grid ----------------------------------------------- */
+
+.vibenet-app .features-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.vibenet-app .feature-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.1rem;
+  transition:
+    border-color 0.1s ease,
+    background 0.1s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.vibenet-app .feature-card:hover {
+  border-color: var(--border-strong);
+  background: var(--card-hover);
+}
+.vibenet-app .feature-card .feature-title {
+  font-weight: 600;
+  color: var(--fg);
+  font-size: 14px;
+}
+.vibenet-app .feature-card .feature-desc {
+  color: var(--fg-dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.vibenet-app .feature-card a {
+  font-size: 13px;
+}
+
+/* ---------- contracts list ---------------------------------------------- */
+
+.vibenet-app .contracts-list {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.vibenet-app .contract-row {
+  display: grid;
+  grid-template-columns: 160px 1fr auto;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.vibenet-app .contract-row:last-child {
+  border-bottom: none;
+}
+.vibenet-app .contract-label {
+  color: var(--fg-dim);
+  font-size: 13px;
+  font-weight: 500;
+}
+.vibenet-app .contract-addr {
+  font-family: var(--mono);
+  font-size: 13px;
+  word-break: break-all;
+  color: var(--accent-hover);
+}
+
+/* ---------- forms / buttons --------------------------------------------- */
+
+.vibenet-app input,
+.vibenet-app button,
+.vibenet-app textarea,
+.vibenet-app select {
+  font: inherit;
+}
+
+.vibenet-app input[type="text"],
+.vibenet-app input:not([type]) {
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 13px;
+  width: 100%;
+}
+.vibenet-app input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(0, 82, 255, 0.25);
+}
+
+.vibenet-app button {
+  cursor: pointer;
+  background: var(--accent);
+  color: #ffffff;
+  border: 1px solid var(--accent);
+  padding: 0.55rem 1rem;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  transition:
+    background 0.1s ease,
+    border-color 0.1s ease;
+}
+.vibenet-app button:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.vibenet-app button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.vibenet-app button.secondary {
+  background: var(--card);
+  color: var(--fg);
+  border-color: var(--border);
+}
+.vibenet-app button.secondary:hover:not(:disabled) {
+  background: var(--card-hover);
+  border-color: var(--accent);
+}
+.vibenet-app button.small {
+  padding: 0.35rem 0.75rem;
+  font-size: 12px;
+}
+
+/* ---------- faucet -------------------------------------------------------- */
+
+.vibenet-app .faucet-status {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--fg-dim);
+}
+.vibenet-app .faucet-status strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.vibenet-app .faucet-status code {
+  font-family: var(--mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.vibenet-app .faucet-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.vibenet-app .faucet-form label {
+  font-size: 12px;
+  color: var(--fg-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+
+.vibenet-app .drip-buttons {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+.vibenet-app .request-btn {
+  min-height: 48px;
+  padding: 0.75rem 1.2rem;
+  font-size: 15px;
+  flex: 1 1 220px;
+}
+
+.vibenet-app .drip-result {
+  margin-top: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 0;
+}
+.vibenet-app .drip-result:empty {
+  display: none;
+}
+.vibenet-app .drip-result.success,
+.vibenet-app .drip-result.error {
+  padding: 0.8rem 0.9rem;
+  background: var(--bg-elev);
+  border-color: var(--border);
+}
+.vibenet-app .drip-result.success {
+  border-color: rgba(74, 222, 128, 0.35);
+}
+.vibenet-app .drip-result.error {
+  border-color: rgba(248, 113, 113, 0.45);
+  color: var(--err);
+}
+.vibenet-app .drip-result-title {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.vibenet-app .drip-result-meta {
+  color: var(--fg-dim);
+  font-size: 13px;
+  word-break: break-all;
+}
+.vibenet-app .tx-link {
+  font-family: var(--mono);
+}
+
+/* ---------- explorer ----------------------------------------------------- */
+
+.vibenet-app .stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.vibenet-app .stat {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vibenet-app .stat .label {
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.vibenet-app .stat .value {
+  font-family: var(--mono);
+  font-size: 20px;
+}
+
+.vibenet-app .search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.vibenet-app .search input {
+  width: 100%;
+}
+.vibenet-app .search button {
+  padding: 6px 14px;
+}
+
+.vibenet-app .two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+@media (max-width: 900px) {
+  .vibenet-app .two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vibenet-app table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.vibenet-app th,
+.vibenet-app td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.vibenet-app th {
+  font-weight: 500;
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--bg-elev);
+}
+.vibenet-app tr:last-child td {
+  border-bottom: none;
+}
+
+.vibenet-app code.addr {
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.vibenet-app .kv {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 8px 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 16px;
+}
+.vibenet-app .kv dt {
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 500;
+}
+.vibenet-app .kv dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.vibenet-app .empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--fg-dim);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* ---------- footer ------------------------------------------------------- */
+
+.vibenet-app .site-footer {
+  max-width: 960px;
+  margin: 2rem auto 0;
+  padding: 1.5rem 28px 2rem;
+  border-top: 1px solid var(--border);
+  color: var(--fg-dim);
+  font-size: 13px;
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vibenet-app .site-footer code {
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--bg-elev);
+  padding: 0.05em 0.35em;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+}
+.vibenet-app .footer-spacer {
+  flex: 1;
+}
+
+/* ---------- responsive --------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .vibenet-app main {
+    padding: 1.5rem 18px 2rem;
+  }
+  .vibenet-app .site-header {
+    padding: 14px 18px;
+  }
+  .vibenet-app .site-nav {
+    gap: 0.75rem;
+  }
+  .vibenet-app .chain-row {
+    grid-template-columns: 80px 1fr;
+    gap: 0.5rem;
+    font-size: 13px;
+  }
+  .vibenet-app .contract-row {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  .vibenet-app .page-title {
+    font-size: 1.6rem;
+  }
+}
