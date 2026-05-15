@@ -10,6 +10,7 @@ const BLOCK_EXPLORER_URL = process.env.NEXT_PUBLIC_BLOCK_EXPLORER_URL;
 // meterBundleResponse.  The page receives this shape via JSON.
 // biome-ignore lint/suspicious/noExplicitAny: opaque metering JSON
 function metering(tx: BlockTransaction): any {
+  // biome-ignore lint/suspicious/noExplicitAny: opaque metering JSON
   return (tx as any).metering;
 }
 

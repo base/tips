@@ -3,11 +3,11 @@
 // Reads env: VIBESCAN_RPC_HTTP_URL, VIBESCAN_RPC_WS_URL, VIBESCAN_CHAIN_ID,
 //            VIBESCAN_DB_PATH, VIBESCAN_START_BLOCK, VIBESCAN_BACKFILL_CONCURRENCY
 
-import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createPublicClient, http, webSocket, defineChain, parseAbiItem } from "viem";
+import Database from "better-sqlite3";
+import { createPublicClient, defineChain, http, webSocket } from "viem";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -19,7 +19,8 @@ const START_BLOCK = BigInt(process.env.VIBESCAN_START_BLOCK ?? "0");
 const CONCURRENCY = Number(process.env.VIBESCAN_BACKFILL_CONCURRENCY ?? "16");
 
 // keccak256("Transfer(address,address,uint256)") — same topic for ERC-20 and ERC-721
-const ERC20_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const ERC20_TRANSFER =
+  "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
 const chain = defineChain({
   id: CHAIN_ID,
@@ -36,7 +37,10 @@ function openDb() {
   const db = new Database(DB_PATH);
   db.pragma("journal_mode = WAL");
   db.pragma("synchronous = NORMAL");
-  const migrationPath = path.join(__dirname, "../docker/migrations/0001_init.sql");
+  const migrationPath = path.join(
+    __dirname,
+    "../docker/migrations/0001_init.sql",
+  );
   db.exec(readFileSync(migrationPath, "utf8"));
   return db;
 }
@@ -44,7 +48,9 @@ function openDb() {
 const db = openDb();
 
 const stmts = {
-  getCursor: db.prepare("SELECT last_indexed_block, last_indexed_hash FROM cursor WHERE id = 0"),
+  getCursor: db.prepare(
+    "SELECT last_indexed_block, last_indexed_hash FROM cursor WHERE id = 0",
+  ),
   upsertCursor: db.prepare(`
     INSERT INTO cursor (id, last_indexed_block, last_indexed_hash, updated_at)
     VALUES (0, ?, ?, ?)
@@ -65,7 +71,9 @@ const stmts = {
     INSERT OR IGNORE INTO address_activity (address, block_num, tx_index, log_index, tx_hash, role, token)
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `),
-  insertAddress: db.prepare("INSERT OR IGNORE INTO addresses (address) VALUES (?)"),
+  insertAddress: db.prepare(
+    "INSERT OR IGNORE INTO addresses (address) VALUES (?)",
+  ),
   updateStats: db.prepare(`
     UPDATE explorer_stats SET
       blocks    = (SELECT COUNT(*) FROM blocks),
@@ -92,10 +100,12 @@ function wipeDb() {
 async function processBlock(blockNum) {
   const [block, receipts] = await Promise.all([
     httpClient.getBlock({ blockNumber: blockNum, includeTransactions: true }),
-    httpClient.request({
-      method: "eth_getBlockReceipts",
-      params: [`0x${blockNum.toString(16)}`],
-    }).catch(() => null),
+    httpClient
+      .request({
+        method: "eth_getBlockReceipts",
+        params: [`0x${blockNum.toString(16)}`],
+      })
+      .catch(() => null),
   ]);
 
   if (!block) return null;
@@ -109,7 +119,9 @@ async function processBlock(blockNum) {
       block.transactions.length,
       Number(block.gasUsed),
       Number(block.gasLimit),
-      block.baseFeePerGas != null ? `0x${block.baseFeePerGas.toString(16)}` : null,
+      block.baseFeePerGas != null
+        ? `0x${block.baseFeePerGas.toString(16)}`
+        : null,
     );
 
     for (let i = 0; i < block.transactions.length; i++) {
@@ -120,22 +132,51 @@ async function processBlock(blockNum) {
       const from = tx.from.toLowerCase();
 
       stmts.insertTx.run(
-        tx.hash, Number(block.number), i, from, to,
-        `0x${tx.value.toString(16)}`, status,
+        tx.hash,
+        Number(block.number),
+        i,
+        from,
+        to,
+        `0x${tx.value.toString(16)}`,
+        status,
         to === null ? (receipt?.contractAddress?.toLowerCase() ?? null) : null,
       );
 
       // sender
-      stmts.insertActivity.run(from, Number(block.number), i, -1, tx.hash, 0, null);
+      stmts.insertActivity.run(
+        from,
+        Number(block.number),
+        i,
+        -1,
+        tx.hash,
+        0,
+        null,
+      );
       stmts.insertAddress.run(from);
 
       // recipient or creator
       if (to) {
-        stmts.insertActivity.run(to, Number(block.number), i, -1, tx.hash, 1, null);
+        stmts.insertActivity.run(
+          to,
+          Number(block.number),
+          i,
+          -1,
+          tx.hash,
+          1,
+          null,
+        );
         stmts.insertAddress.run(to);
       } else if (receipt?.contractAddress) {
         const created = receipt.contractAddress.toLowerCase();
-        stmts.insertActivity.run(created, Number(block.number), i, -1, tx.hash, 2, null);
+        stmts.insertActivity.run(
+          created,
+          Number(block.number),
+          i,
+          -1,
+          tx.hash,
+          2,
+          null,
+        );
         stmts.insertAddress.run(created);
       }
 
@@ -147,8 +188,24 @@ async function processBlock(blockNum) {
             const logIdx = Number(log.logIndex);
             const fromLog = `0x${log.topics[1].slice(26)}`;
             const toLog = `0x${log.topics[2].slice(26)}`;
-            stmts.insertActivity.run(fromLog, Number(block.number), i, logIdx, tx.hash, 3, token);
-            stmts.insertActivity.run(toLog, Number(block.number), i, logIdx, tx.hash, 4, token);
+            stmts.insertActivity.run(
+              fromLog,
+              Number(block.number),
+              i,
+              logIdx,
+              tx.hash,
+              3,
+              token,
+            );
+            stmts.insertActivity.run(
+              toLog,
+              Number(block.number),
+              i,
+              logIdx,
+              tx.hash,
+              4,
+              token,
+            );
             stmts.insertAddress.run(fromLog);
             stmts.insertAddress.run(toLog);
           }
@@ -156,7 +213,11 @@ async function processBlock(blockNum) {
       }
     }
 
-    stmts.upsertCursor.run(Number(block.number), block.hash, Math.floor(Date.now() / 1000));
+    stmts.upsertCursor.run(
+      Number(block.number),
+      block.hash,
+      Math.floor(Date.now() / 1000),
+    );
     stmts.updateStats.run();
   })();
 
@@ -169,8 +230,10 @@ async function ensureGenesisConsistent() {
   const upstream = await httpClient.getBlock({ blockNumber: 0n });
   if (!upstream) return;
   if (upstream.hash !== stored.hash) {
-    console.log(`[indexer] genesis hash mismatch — chain reset detected, wiping DB`);
-    db.exec("DELETE FROM blocks; DELETE FROM txs; DELETE FROM address_activity; DELETE FROM addresses; DELETE FROM cursor; UPDATE explorer_stats SET blocks=0, txs=0, addresses=0 WHERE id=0;");
+    console.log(
+      `[indexer] genesis hash mismatch — chain reset detected, wiping DB`,
+    );
+    wipeDb();
   }
 }
 
@@ -209,8 +272,14 @@ async function streamLive() {
   });
 
   // Keep running; signal handler below handles cleanup
-  process.on("SIGTERM", () => { unwatch(); process.exit(0); });
-  process.on("SIGINT", () => { unwatch(); process.exit(0); });
+  process.on("SIGTERM", () => {
+    unwatch();
+    process.exit(0);
+  });
+  process.on("SIGINT", () => {
+    unwatch();
+    process.exit(0);
+  });
   await new Promise(() => {}); // block forever
 }
 
@@ -244,4 +313,7 @@ async function main() {
   await streamLive();
 }
 
-main().catch((e) => { console.error("[indexer] fatal:", e); process.exit(1); });
+main().catch((e) => {
+  console.error("[indexer] fatal:", e);
+  process.exit(1);
+});
