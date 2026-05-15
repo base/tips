@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface BlockRow {
   number: number;
@@ -130,6 +130,14 @@ export default function ExplorerPage() {
   const [homeUrl, setHomeUrl] = useState("/");
   const [faucetUrl, setFaucetUrl] = useState("/faucet");
 
+  // Track which rows / stats just appeared so we can flash them once.
+  // Cleared after the CSS animation runs (~1.2s).
+  const [newKeys, setNewKeys] = useState<Set<string>>(new Set());
+  const [statHighlight, setStatHighlight] = useState<Set<string>>(new Set());
+  const seenBlocks = useRef<Set<string>>(new Set());
+  const seenTxs = useRef<Set<string>>(new Set());
+  const lastStats = useRef<Stats | null>(null);
+
   useEffect(() => {
     setHomeUrl(buildHomeUrl());
     setFaucetUrl(buildFaucetUrl());
@@ -139,9 +147,45 @@ export default function ExplorerPage() {
         fetch("/api/vibenet/explorer/blocks").then((r) => r.json()),
         fetch("/api/vibenet/explorer/stats").then((r) => r.json()),
       ]);
-      setBlocks(blocksRes.blocks ?? []);
-      setTxs(blocksRes.txs ?? []);
-      setStats(statsRes);
+      const nextBlocks: BlockRow[] = blocksRes.blocks ?? [];
+      const nextTxs: TxRow[] = blocksRes.txs ?? [];
+      const nextStats: Stats = statsRes;
+
+      // Detect new rows and stat changes (skip on first load — everything
+      // is "new" then which would flash the whole table).
+      const isFirstLoad = seenBlocks.current.size === 0;
+      if (!isFirstLoad) {
+        const fresh = new Set<string>();
+        for (const b of nextBlocks) {
+          if (!seenBlocks.current.has(b.hash)) fresh.add(`block-${b.hash}`);
+        }
+        for (const t of nextTxs) {
+          if (!seenTxs.current.has(t.hash)) fresh.add(`tx-${t.hash}`);
+        }
+        if (fresh.size > 0) {
+          setNewKeys(fresh);
+          window.setTimeout(() => setNewKeys(new Set()), 1300);
+        }
+        const statChanges = new Set<string>();
+        if (lastStats.current) {
+          if (lastStats.current.blocks !== nextStats.blocks)
+            statChanges.add("blocks");
+          if (lastStats.current.txs !== nextStats.txs) statChanges.add("txs");
+          if (lastStats.current.addresses !== nextStats.addresses)
+            statChanges.add("addresses");
+        }
+        if (statChanges.size > 0) {
+          setStatHighlight(statChanges);
+          window.setTimeout(() => setStatHighlight(new Set()), 1000);
+        }
+      }
+      seenBlocks.current = new Set(nextBlocks.map((b) => b.hash));
+      seenTxs.current = new Set(nextTxs.map((t) => t.hash));
+      lastStats.current = nextStats;
+
+      setBlocks(nextBlocks);
+      setTxs(nextTxs);
+      setStats(nextStats);
       setLoading(false);
     };
     load().catch(() => setLoading(false));
@@ -170,15 +214,21 @@ export default function ExplorerPage() {
 
         {stats && (
           <div className="stats">
-            <div className="stat">
+            <div
+              className={`stat ${statHighlight.has("blocks") ? "live-stat-updated" : ""}`}
+            >
               <span className="label">Blocks</span>
               <span className="value">{stats.blocks.toLocaleString()}</span>
             </div>
-            <div className="stat">
+            <div
+              className={`stat ${statHighlight.has("txs") ? "live-stat-updated" : ""}`}
+            >
               <span className="label">Transactions</span>
               <span className="value">{stats.txs.toLocaleString()}</span>
             </div>
-            <div className="stat">
+            <div
+              className={`stat ${statHighlight.has("addresses") ? "live-stat-updated" : ""}`}
+            >
               <span className="label">Addresses</span>
               <span className="value">{stats.addresses.toLocaleString()}</span>
             </div>
@@ -203,7 +253,12 @@ export default function ExplorerPage() {
                 </thead>
                 <tbody>
                   {blocks.slice(0, 10).map((b) => (
-                    <tr key={b.hash}>
+                    <tr
+                      key={b.hash}
+                      className={
+                        newKeys.has(`block-${b.hash}`) ? "live-row-new" : ""
+                      }
+                    >
                       <td>
                         <Link
                           className="row-link"
@@ -244,7 +299,12 @@ export default function ExplorerPage() {
                 </thead>
                 <tbody>
                   {txs.slice(0, 10).map((tx) => (
-                    <tr key={tx.hash}>
+                    <tr
+                      key={tx.hash}
+                      className={
+                        newKeys.has(`tx-${tx.hash}`) ? "live-row-new" : ""
+                      }
+                    >
                       <td>
                         <Link
                           className="row-link"

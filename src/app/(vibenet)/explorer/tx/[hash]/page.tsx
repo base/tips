@@ -28,6 +28,7 @@ interface TxDetail {
   effectiveGasPrice: string | null;
   fee: string | null;
   type: number | string | null;
+  typeHex?: string | null;
   nonce: string;
   input: string;
   transactionIndex: string;
@@ -86,6 +87,39 @@ function shortHash(h: string, n = 12): string {
   return `${h.slice(0, n)}…${h.slice(-4)}`;
 }
 
+const TYPE_BY_HEX: Record<string, string> = {
+  "0x0": "Legacy",
+  "0x1": "EIP-2930 (Access List)",
+  "0x2": "EIP-1559",
+  "0x3": "EIP-4844 (Blob)",
+  "0x4": "EIP-7702 (Set Code)",
+  "0x7e": "Deposit (OP-stack)",
+};
+
+const TYPE_BY_NAME: Record<string, { hex: string; label: string }> = {
+  legacy: { hex: "0x0", label: "Legacy" },
+  eip2930: { hex: "0x1", label: "EIP-2930 (Access List)" },
+  eip1559: { hex: "0x2", label: "EIP-1559" },
+  eip4844: { hex: "0x3", label: "EIP-4844 (Blob)" },
+  eip7702: { hex: "0x4", label: "EIP-7702 (Set Code)" },
+  deposit: { hex: "0x7e", label: "Deposit (OP-stack)" },
+};
+
+function txTypeLabel(
+  type: number | string | null,
+  typeHex: string | null,
+): { hex: string; label: string } | null {
+  if (typeof type === "string" && TYPE_BY_NAME[type]) return TYPE_BY_NAME[type];
+  if (typeof type === "number") {
+    const hex = `0x${type.toString(16)}`;
+    return { hex, label: TYPE_BY_HEX[hex] ?? "Unknown" };
+  }
+  if (typeHex) {
+    return { hex: typeHex, label: TYPE_BY_HEX[typeHex] ?? "Unknown" };
+  }
+  return null;
+}
+
 function decodeErc20Transfer(log: LogEntry) {
   if (log.topics[0] !== ERC20_TRANSFER_TOPIC || log.topics.length < 3)
     return null;
@@ -102,7 +136,6 @@ export default function ExplorerTxPage({ params }: PageProps) {
   const [tx, setTx] = useState<TxDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showRawInput, setShowRawInput] = useState(false);
 
   useEffect(() => {
     params.then((p) => setHash(p.hash));
@@ -180,6 +213,19 @@ export default function ExplorerTxPage({ params }: PageProps) {
                       : "pending"}
                 </span>
               </dd>
+              {(() => {
+                const tt = txTypeLabel(tx.type, tx.typeHex ?? null);
+                if (!tt) return null;
+                return (
+                  <>
+                    <dt>Type</dt>
+                    <dd>
+                      <code>{tt.hex}</code>{" "}
+                      <span className="dim">({tt.label})</span>
+                    </dd>
+                  </>
+                );
+              })()}
               <dt>From</dt>
               <dd>
                 <code>
@@ -250,21 +296,12 @@ export default function ExplorerTxPage({ params }: PageProps) {
                 {inputBytes === 0 ? (
                   <em>(empty)</em>
                 ) : (
-                  <details
-                    className="input-details"
-                    open={showRawInput}
-                    onToggle={(e) =>
-                      setShowRawInput((e.target as HTMLDetailsElement).open)
-                    }
-                  >
-                    <summary>
-                      <code>{shortHash(tx.input, 18)}</code>{" "}
-                      <span className="dim">· {inputBytes} bytes</span>
-                    </summary>
+                  <>
+                    <span className="dim small">{inputBytes} bytes</span>
                     <pre className="raw">
                       <code>{tx.input}</code>
                     </pre>
-                  </details>
+                  </>
                 )}
               </dd>
             </dl>
@@ -329,9 +366,14 @@ export default function ExplorerTxPage({ params }: PageProps) {
                       ))}
                     </ul>
                     {log.data && log.data !== "0x" && (
-                      <div className="data">
-                        <code>{shortHash(log.data, 24)}</code>
-                      </div>
+                      <>
+                        <div className="dim small" style={{ marginTop: 6 }}>
+                          Data ({(log.data.length - 2) / 2} bytes)
+                        </div>
+                        <pre className="raw">
+                          <code>{log.data}</code>
+                        </pre>
+                      </>
                     )}
                   </div>
                 );

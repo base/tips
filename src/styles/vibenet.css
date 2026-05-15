@@ -640,6 +640,34 @@
   background: var(--card-hover);
 }
 
+/* New-row flash when a block / tx appears via polling refresh */
+.vibenet-app .live-row-new td {
+  animation: live-row-highlight 1.2s ease-out;
+}
+@keyframes live-row-highlight {
+  0% {
+    background: rgba(0, 82, 255, 0.24);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+/* New-stat flash when a stat counter changes */
+.vibenet-app .live-stat-updated {
+  animation: live-stat-highlight 0.9s ease-out;
+}
+@keyframes live-stat-highlight {
+  0% {
+    border-color: rgba(0, 82, 255, 0.9);
+    box-shadow: 0 0 0 2px rgba(0, 82, 255, 0.18);
+  }
+  100% {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+}
+
 .vibenet-app .nowrap {
   white-space: nowrap;
 }
