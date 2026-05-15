@@ -18,7 +18,8 @@ const CHAIN_ID = Number(process.env.VIBESCAN_CHAIN_ID ?? "84538453");
 const START_BLOCK = BigInt(process.env.VIBESCAN_START_BLOCK ?? "0");
 const CONCURRENCY = Number(process.env.VIBESCAN_BACKFILL_CONCURRENCY ?? "16");
 
-const ERC20_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f00b2d2b3179ef118821c0b55d5";
+// keccak256("Transfer(address,address,uint256)") — same topic for ERC-20 and ERC-721
+const ERC20_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
 const chain = defineChain({
   id: CHAIN_ID,
