@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 interface BlockRow {
@@ -44,6 +45,73 @@ const FAUCET_URL =
   window.location.hostname === "explorer.vibes.base.org"
     ? "https://faucet.vibes.base.org"
     : "/faucet";
+
+function classifyQuery(
+  q: string,
+): { kind: "block" | "tx" | "address"; value: string } | null {
+  const v = q.trim();
+  if (!v) return null;
+  // 0x-prefixed: 40 hex chars = address, 64 hex chars = hash (block or tx)
+  if (/^0x[a-fA-F0-9]{40}$/.test(v)) return { kind: "address", value: v };
+  if (/^0x[a-fA-F0-9]{64}$/.test(v)) return { kind: "tx", value: v }; // try tx first; falls through to block on 404
+  // Plain integer = block number
+  if (/^\d+$/.test(v)) return { kind: "block", value: v };
+  return null;
+}
+
+function SearchBar() {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const cls = classifyQuery(query);
+    if (!cls) {
+      setError("Enter a block number, block hash, tx hash, or address");
+      return;
+    }
+    if (cls.kind === "address") {
+      router.push(`/explorer/address/${cls.value}`);
+      return;
+    }
+    if (cls.kind === "block") {
+      router.push(`/explorer/block/${cls.value}`);
+      return;
+    }
+    // 64-char hash: try tx first; if not found, try as block hash
+    try {
+      const res = await fetch(`/api/vibenet/explorer/tx/${cls.value}`);
+      if (res.ok) {
+        router.push(`/explorer/tx/${cls.value}`);
+      } else {
+        router.push(`/explorer/block/${cls.value}`);
+      }
+    } catch {
+      router.push(`/explorer/block/${cls.value}`);
+    }
+  };
+
+  return (
+    <form onSubmit={onSubmit} className="flex gap-2">
+      <input
+        type="text"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Block number, block hash, tx hash, or address"
+        className="flex-1 px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white text-sm placeholder-gray-600 focus:outline-none focus:border-blue-500 font-mono"
+      />
+      <button
+        type="submit"
+        className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors"
+      >
+        Search
+      </button>
+      {error && <p className="text-xs text-red-400 absolute mt-12">{error}</p>}
+    </form>
+  );
+}
 
 export default function ExplorerPage() {
   const [blocks, setBlocks] = useState<BlockRow[]>([]);
@@ -90,6 +158,8 @@ export default function ExplorerPage() {
       </header>
 
       <main className="max-w-6xl mx-auto px-6 py-8 space-y-8">
+        <SearchBar />
+
         {stats && (
           <div className="grid grid-cols-3 gap-4">
             {[

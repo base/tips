@@ -28,15 +28,22 @@ interface ContractEntry {
   address: string;
 }
 
-const FAUCET_URL =
-  typeof window !== "undefined" && window.location.hostname === "vibes.base.org"
-    ? "https://faucet.vibes.base.org"
-    : `${typeof window !== "undefined" ? window.location.protocol : "http:"}//${typeof window !== "undefined" ? window.location.hostname : "localhost"}:${typeof window !== "undefined" ? (Number(window.location.port || 80) + 3).toString() : "18083"}`;
+// Subdomain hosts use absolute URLs; local dev uses same-origin paths.
+function isProd() {
+  if (typeof window === "undefined") return false;
+  const h = window.location.hostname;
+  return h === "vibes.base.org" || h.endsWith(".vibes.base.org");
+}
 
-const EXPLORER_URL =
-  typeof window !== "undefined" && window.location.hostname === "vibes.base.org"
-    ? "https://explorer.vibes.base.org"
-    : `${typeof window !== "undefined" ? window.location.protocol : "http:"}//${typeof window !== "undefined" ? window.location.hostname : "localhost"}/explorer`;
+const FAUCET_URL = isProd() ? "https://faucet.vibes.base.org" : "/faucet";
+const EXPLORER_URL = isProd() ? "https://explorer.vibes.base.org" : "/explorer";
+
+// Local dev: HTTP RPC is on port + 2 (proxyd on 18082 when UI is on 18080).
+function localRpcUrl(): string {
+  if (typeof window === "undefined") return "http://localhost:18082";
+  const uiPort = Number(window.location.port || 80);
+  return `${window.location.protocol}//${window.location.hostname}:${uiPort + 2}`;
+}
 
 export default function VibeHomePage() {
   const [config, setConfig] = useState<VibeConfig | null>(null);
@@ -52,31 +59,36 @@ export default function VibeHomePage() {
       .then(setConfig)
       .catch(() => null);
 
+    // Filter out metadata keys (_branch, _commit, faucetAddress) — only show real contracts.
     fetch("/api/vibenet/contracts")
       .then((r) => r.json())
       .then((data: Record<string, string>) =>
         setContracts(
-          Object.entries(data).map(([name, address]) => ({ name, address })),
+          Object.entries(data)
+            .filter(
+              ([k, v]) =>
+                !k.startsWith("_") &&
+                k !== "faucetAddress" &&
+                typeof v === "string" &&
+                v.startsWith("0x"),
+            )
+            .map(([name, address]) => ({ name, address })),
         ),
       )
+      .catch(() => null);
+
+    // Pull chain ID from faucet/status (vibenet.yaml doesn't include it).
+    fetch("/api/vibenet/faucet/status")
+      .then((r) => r.json())
+      .then((d: { chain_id?: number }) => {
+        if (d.chain_id) setChainId(d.chain_id.toString());
+      })
       .catch(() => null);
   }, []);
 
   useEffect(() => {
-    if (!config) return;
-    const rpc =
-      window.location.hostname === "vibes.base.org"
-        ? "https://rpc.vibes.base.org"
-        : `${window.location.protocol}//${window.location.hostname}:${Number(window.location.port || 80) + 1}`;
-    setRpcUrl(rpc);
-
-    fetch("/api/vibenet/config")
-      .then((r) => r.json())
-      .then((cfg: VibeConfig & { chain_id?: number }) => {
-        if (cfg.chain_id) setChainId(cfg.chain_id.toString());
-      })
-      .catch(() => null);
-  }, [config]);
+    setRpcUrl(isProd() ? "https://rpc.vibes.base.org" : localRpcUrl());
+  }, []);
 
   const copyToClipboard = (text: string, key: string) => {
     navigator.clipboard.writeText(text).then(() => {

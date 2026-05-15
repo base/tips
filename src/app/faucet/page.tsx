@@ -11,7 +11,10 @@ interface FaucetStatus {
   addr_cooldown_secs: number;
   usdv_address?: string;
   usdv_drip_units?: string;
+  nfv_address?: string;
 }
+
+type Token = "eth" | "usdv" | "nfv";
 
 interface DripResult {
   ok: boolean;
@@ -40,7 +43,7 @@ function weiToEth(wei: string): string {
 export default function FaucetPage() {
   const [status, setStatus] = useState<FaucetStatus | null>(null);
   const [address, setAddress] = useState("");
-  const [loading, setLoading] = useState<"eth" | "usdv" | null>(null);
+  const [loading, setLoading] = useState<Token | null>(null);
   const [result, setResult] = useState<DripResult | null>(null);
 
   useEffect(() => {
@@ -54,17 +57,18 @@ export default function FaucetPage() {
     return () => clearInterval(t);
   }, []);
 
-  const drip = async (token: "eth" | "usdv") => {
+  const drip = async (token: Token) => {
     if (!address.match(/^0x[a-fA-F0-9]{40}$/)) {
       setResult({ ok: false, message: "Invalid address" });
       return;
     }
     setLoading(token);
     setResult(null);
-    const endpoint =
-      token === "eth"
-        ? "/api/vibenet/faucet/drip"
-        : "/api/vibenet/faucet/drip-usdv";
+    const endpoint = {
+      eth: "/api/vibenet/faucet/drip",
+      usdv: "/api/vibenet/faucet/drip-usdv",
+      nfv: "/api/vibenet/faucet/drip-nfv",
+    }[token];
     try {
       const res = await fetch(endpoint, {
         method: "POST",
@@ -150,6 +154,20 @@ export default function FaucetPage() {
                   </a>
                 </div>
               )}
+              {status.nfv_address && (
+                <div>
+                  NFV:{" "}
+                  <a
+                    href={`${EXPLORER_URL}/address/${status.nfv_address}`}
+                    target="_blank"
+                    rel="noopener"
+                    className="font-mono text-blue-400 hover:text-blue-300"
+                  >
+                    {status.nfv_address.slice(0, 10)}…
+                    {status.nfv_address.slice(-6)}
+                  </a>
+                </div>
+              )}
             </div>
           )}
 
@@ -170,23 +188,33 @@ export default function FaucetPage() {
             />
           </div>
 
-          <div className="flex gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               disabled={!!loading || !address}
               onClick={() => drip("eth")}
-              className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
+              className="py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
             >
-              {loading === "eth" ? "Sending…" : "Request ETH"}
+              {loading === "eth" ? "Sending…" : "Request 0.1 ETH"}
             </button>
             {status?.usdv_address && (
               <button
                 type="button"
                 disabled={!!loading || !address}
                 onClick={() => drip("usdv")}
-                className="flex-1 py-2.5 bg-white/10 hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
+                className="py-2.5 bg-white/10 hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
               >
-                {loading === "usdv" ? "Minting…" : "Request 1000 USDV"}
+                {loading === "usdv" ? "Minting…" : "Mint 1000 USDV"}
+              </button>
+            )}
+            {status?.nfv_address && (
+              <button
+                type="button"
+                disabled={!!loading || !address}
+                onClick={() => drip("nfv")}
+                className="py-2.5 bg-white/10 hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors sm:col-span-2"
+              >
+                {loading === "nfv" ? "Minting…" : "Mint NFV (NFT)"}
               </button>
             )}
           </div>

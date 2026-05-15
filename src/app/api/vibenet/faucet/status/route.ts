@@ -16,7 +16,10 @@ export async function GET() {
     const address = getFaucetAddress();
     const client = getPublicClient();
     const balance = await client.getBalance({ address });
-    const usdvAddress = await getContractAddress("usdv");
+    const [usdvAddress, nfvAddress] = await Promise.all([
+      getContractAddress("usdv"),
+      getContractAddress("nfv"),
+    ]);
 
     return NextResponse.json({
       address,
@@ -29,6 +32,7 @@ export async function GET() {
         usdv_address: usdvAddress,
         usdv_drip_units: getUsdvDripUnits().toString(),
       }),
+      ...(nfvAddress && { nfv_address: nfvAddress }),
     });
   } catch (e) {
     return NextResponse.json({ error: String(e) }, { status: 500 });
