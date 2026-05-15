@@ -18,13 +18,12 @@ jobs:
           egress-policy: audit
 
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: 20
-          cache: npm
+          bun-version: latest
       - run: cp .env.example .env
-      - run: npm ci
-      - run: npm run lint
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
 
   type-check:
     name: Type Check
@@ -36,13 +35,12 @@ jobs:
           egress-policy: audit
 
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: 20
-          cache: npm
+          bun-version: latest
       - run: cp .env.example .env
-      - run: npm ci
-      - run: npx tsc --noEmit
+      - run: bun install --frozen-lockfile
+      - run: bun run tsc --noEmit
 
   build:
     name: Build
@@ -54,10 +52,9 @@ jobs:
           egress-policy: audit
 
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: 20
-          cache: npm
+          bun-version: latest
       - run: cp .env.example .env
-      - run: npm ci
-      - run: npm run build
+      - run: bun install --frozen-lockfile
+      - run: bun run build
