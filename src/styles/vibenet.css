@@ -561,13 +561,21 @@
 .vibenet-app .search {
   display: flex;
   gap: 8px;
-  margin-bottom: 24px;
+  flex: 1;
+  max-width: 460px;
 }
 .vibenet-app .search input {
   width: 100%;
+  padding: 6px 10px;
+  font-size: 13px;
 }
 .vibenet-app .search button {
   padding: 6px 14px;
+}
+@media (max-width: 720px) {
+  .vibenet-app .search {
+    display: none;
+  }
 }
 
 .vibenet-app .two-col {

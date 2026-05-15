@@ -51,93 +51,81 @@ export default function ExplorerBlockPage({ params }: PageProps) {
     : null;
 
   return (
-    <>
-      <header className="site-header">
-        <a className="brand" href="/explorer">
-          <span className="brand-mark" aria-hidden="true" />
-          <span>vibescan</span>
-        </a>
-        <nav className="site-nav">
-          <Link href="/explorer">← Back to Explorer</Link>
-        </nav>
-      </header>
-
-      <main className="wide">
-        <h1>Block {num !== null ? num.toLocaleString() : ""}</h1>
-        {block && (
-          <p className="hash">
-            <code>{block.hash}</code>
-          </p>
-        )}
-        {loading && <p className="muted">Loading…</p>}
-        {error && <div className="empty">{error}</div>}
-        {block && (
-          <>
-            <dl className="detail">
-              <dt>Number</dt>
-              <dd>{num?.toLocaleString()}</dd>
-              <dt>Timestamp</dt>
-              <dd>{ts}</dd>
-              <dt>Miner</dt>
-              <dd>
+    <main className="wide">
+      <h1>Block {num !== null ? num.toLocaleString() : ""}</h1>
+      {block && (
+        <p className="hash">
+          <code>{block.hash}</code>
+        </p>
+      )}
+      {loading && <p className="muted">Loading…</p>}
+      {error && <div className="empty">{error}</div>}
+      {block && (
+        <>
+          <dl className="detail">
+            <dt>Number</dt>
+            <dd>{num?.toLocaleString()}</dd>
+            <dt>Timestamp</dt>
+            <dd>{ts}</dd>
+            <dt>Miner</dt>
+            <dd>
+              <code>
+                <Link href={`/explorer/address/${block.miner}`}>
+                  {block.miner}
+                </Link>
+              </code>
+            </dd>
+            <dt>Parent</dt>
+            <dd>
+              {num && num > 0 ? (
                 <code>
-                  <Link href={`/explorer/address/${block.miner}`}>
-                    {block.miner}
+                  <Link href={`/explorer/block/${block.parentHash}`}>
+                    {block.parentHash}
                   </Link>
                 </code>
-              </dd>
-              <dt>Parent</dt>
-              <dd>
-                {num && num > 0 ? (
-                  <code>
-                    <Link href={`/explorer/block/${block.parentHash}`}>
-                      {block.parentHash}
-                    </Link>
-                  </code>
-                ) : (
-                  <code>{block.parentHash}</code>
-                )}
-              </dd>
-              <dt>Gas Used</dt>
-              <dd>{Number.parseInt(block.gasUsed, 16).toLocaleString()}</dd>
-              <dt>Gas Limit</dt>
-              <dd>{Number.parseInt(block.gasLimit, 16).toLocaleString()}</dd>
-              <dt>Base Fee</dt>
-              <dd>
-                {block.baseFeePerGas
-                  ? `${Number.parseInt(block.baseFeePerGas, 16).toLocaleString()} wei`
-                  : "—"}
-              </dd>
-            </dl>
+              ) : (
+                <code>{block.parentHash}</code>
+              )}
+            </dd>
+            <dt>Gas Used</dt>
+            <dd>{Number.parseInt(block.gasUsed, 16).toLocaleString()}</dd>
+            <dt>Gas Limit</dt>
+            <dd>{Number.parseInt(block.gasLimit, 16).toLocaleString()}</dd>
+            <dt>Base Fee</dt>
+            <dd>
+              {block.baseFeePerGas
+                ? `${Number.parseInt(block.baseFeePerGas, 16).toLocaleString()} wei`
+                : "—"}
+            </dd>
+          </dl>
 
-            <h2>Transactions ({block.transactions.length})</h2>
-            {block.transactions.length === 0 ? (
-              <p className="empty">No transactions in this block.</p>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th style={{ width: 40 }}>#</th>
-                    <th>Hash</th>
+          <h2>Transactions ({block.transactions.length})</h2>
+          {block.transactions.length === 0 ? (
+            <p className="empty">No transactions in this block.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 40 }}>#</th>
+                  <th>Hash</th>
+                </tr>
+              </thead>
+              <tbody>
+                {block.transactions.map((txHash, i) => (
+                  <tr key={txHash}>
+                    <td className="muted">{i}</td>
+                    <td>
+                      <code>
+                        <Link href={`/explorer/tx/${txHash}`}>{txHash}</Link>
+                      </code>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {block.transactions.map((txHash, i) => (
-                    <tr key={txHash}>
-                      <td className="muted">{i}</td>
-                      <td>
-                        <code>
-                          <Link href={`/explorer/tx/${txHash}`}>{txHash}</Link>
-                        </code>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </>
-        )}
-      </main>
-    </>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </main>
   );
 }

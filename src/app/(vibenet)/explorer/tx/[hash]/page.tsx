@@ -167,221 +167,207 @@ export default function ExplorerTxPage({ params }: PageProps) {
     tx?.input && tx.input.length >= 10 ? tx.input.slice(0, 10) : null;
 
   return (
-    <>
-      <header className="site-header">
-        <a className="brand" href="/explorer">
-          <span className="brand-mark" aria-hidden="true" />
-          <span>vibescan</span>
-        </a>
-        <nav className="site-nav">
-          <Link href="/explorer">← Back to Explorer</Link>
-        </nav>
-      </header>
+    <main className="wide">
+      <h1>Transaction</h1>
+      {loading && <p className="muted">Loading…</p>}
+      {error && <div className="empty">{error}</div>}
+      {tx && (
+        <>
+          <p className="hash">
+            <code>{tx.hash}</code>
+          </p>
 
-      <main className="wide">
-        <h1>Transaction</h1>
-        {loading && <p className="muted">Loading…</p>}
-        {error && <div className="empty">{error}</div>}
-        {tx && (
-          <>
-            <p className="hash">
-              <code>{tx.hash}</code>
-            </p>
-
-            <dl className="detail">
-              <dt>Block</dt>
-              <dd>
-                <Link href={`/explorer/block/${tx.blockHash}`}>
-                  {blockNum?.toLocaleString()}
-                </Link>
-              </dd>
-              {tsInfo && (
+          <dl className="detail">
+            <dt>Block</dt>
+            <dd>
+              <Link href={`/explorer/block/${tx.blockHash}`}>
+                {blockNum?.toLocaleString()}
+              </Link>
+            </dd>
+            {tsInfo && (
+              <>
+                <dt>Timestamp</dt>
+                <dd>
+                  {tsInfo.human} <span className="dim">({tsInfo.age})</span>
+                </dd>
+              </>
+            )}
+            <dt>Status</dt>
+            <dd>
+              <span className={`status-${tx.status}`}>
+                {tx.status === "ok"
+                  ? "success"
+                  : tx.status === "fail"
+                    ? "failed"
+                    : "pending"}
+              </span>
+            </dd>
+            {(() => {
+              const tt = txTypeLabel(tx.type, tx.typeHex ?? null);
+              if (!tt) return null;
+              return (
                 <>
-                  <dt>Timestamp</dt>
+                  <dt>Type</dt>
                   <dd>
-                    {tsInfo.human} <span className="dim">({tsInfo.age})</span>
+                    <code>{tt.hex}</code>{" "}
+                    <span className="dim">({tt.label})</span>
                   </dd>
                 </>
-              )}
-              <dt>Status</dt>
-              <dd>
-                <span className={`status-${tx.status}`}>
-                  {tx.status === "ok"
-                    ? "success"
-                    : tx.status === "fail"
-                      ? "failed"
-                      : "pending"}
-                </span>
-              </dd>
-              {(() => {
-                const tt = txTypeLabel(tx.type, tx.typeHex ?? null);
-                if (!tt) return null;
-                return (
-                  <>
-                    <dt>Type</dt>
-                    <dd>
-                      <code>{tt.hex}</code>{" "}
-                      <span className="dim">({tt.label})</span>
-                    </dd>
-                  </>
-                );
-              })()}
-              <dt>From</dt>
-              <dd>
+              );
+            })()}
+            <dt>From</dt>
+            <dd>
+              <code>
+                <Link href={`/explorer/address/${tx.from}`}>{tx.from}</Link>
+              </code>
+            </dd>
+            <dt>To</dt>
+            <dd>
+              {tx.to ? (
                 <code>
-                  <Link href={`/explorer/address/${tx.from}`}>{tx.from}</Link>
+                  <Link href={`/explorer/address/${tx.to}`}>{tx.to}</Link>
                 </code>
-              </dd>
-              <dt>To</dt>
-              <dd>
-                {tx.to ? (
+              ) : tx.contractAddress ? (
+                <>
+                  <em>contract created:</em>{" "}
                   <code>
-                    <Link href={`/explorer/address/${tx.to}`}>{tx.to}</Link>
+                    <Link href={`/explorer/address/${tx.contractAddress}`}>
+                      {tx.contractAddress}
+                    </Link>
                   </code>
-                ) : tx.contractAddress ? (
-                  <>
-                    <em>contract created:</em>{" "}
+                </>
+              ) : (
+                <em>(contract create, not yet mined)</em>
+              )}
+            </dd>
+            <dt>Value</dt>
+            <dd>{weiToEth(tx.value)}</dd>
+            <dt>Nonce</dt>
+            <dd>{Number.parseInt(tx.nonce, 16).toString()}</dd>
+            {tx.fee && (
+              <>
+                <dt>Fee</dt>
+                <dd>{weiToEth(tx.fee)}</dd>
+              </>
+            )}
+            <dt>Gas limit</dt>
+            <dd>{fmtHexInt(tx.gas)}</dd>
+            {tx.gasUsed && (
+              <>
+                <dt>Gas used</dt>
+                <dd>
+                  {fmtHexInt(tx.gasUsed)} {(() => {
+                    const used = Number.parseInt(tx.gasUsed, 16);
+                    const limit = Number.parseInt(tx.gas, 16);
+                    if (!limit) return null;
+                    const pct = ((used / limit) * 100).toFixed(1);
+                    return <span className="dim">({pct}% of limit)</span>;
+                  })()}
+                </dd>
+              </>
+            )}
+            {tx.effectiveGasPrice && (
+              <>
+                <dt>Effective gas price</dt>
+                <dd>{weiToGwei(tx.effectiveGasPrice)}</dd>
+              </>
+            )}
+            {selector && (
+              <>
+                <dt>Selector</dt>
+                <dd>
+                  <code>{selector}</code>
+                </dd>
+              </>
+            )}
+            <dt>Input</dt>
+            <dd>
+              {inputBytes === 0 ? (
+                <em>(empty)</em>
+              ) : (
+                <>
+                  <span className="dim small">{inputBytes} bytes</span>
+                  <pre className="raw">
+                    <code>{tx.input}</code>
+                  </pre>
+                </>
+              )}
+            </dd>
+          </dl>
+
+          <h2>Logs ({tx.logs.length})</h2>
+          {tx.logs.length === 0 ? (
+            <p className="empty">No logs emitted.</p>
+          ) : (
+            tx.logs.map((log) => {
+              const transfer = decodeErc20Transfer(log);
+              return (
+                <div key={log.logIndex} className="log">
+                  <div className="log-header">
+                    <span className="log-index">#{log.logIndex}</span>
                     <code>
-                      <Link href={`/explorer/address/${tx.contractAddress}`}>
-                        {tx.contractAddress}
+                      <Link href={`/explorer/address/${log.address}`}>
+                        {shortHash(log.address, 8)}
                       </Link>
                     </code>
-                  </>
-                ) : (
-                  <em>(contract create, not yet mined)</em>
-                )}
-              </dd>
-              <dt>Value</dt>
-              <dd>{weiToEth(tx.value)}</dd>
-              <dt>Nonce</dt>
-              <dd>{Number.parseInt(tx.nonce, 16).toString()}</dd>
-              {tx.fee && (
-                <>
-                  <dt>Fee</dt>
-                  <dd>{weiToEth(tx.fee)}</dd>
-                </>
-              )}
-              <dt>Gas limit</dt>
-              <dd>{fmtHexInt(tx.gas)}</dd>
-              {tx.gasUsed && (
-                <>
-                  <dt>Gas used</dt>
-                  <dd>
-                    {fmtHexInt(tx.gasUsed)} {(() => {
-                      const used = Number.parseInt(tx.gasUsed, 16);
-                      const limit = Number.parseInt(tx.gas, 16);
-                      if (!limit) return null;
-                      const pct = ((used / limit) * 100).toFixed(1);
-                      return <span className="dim">({pct}% of limit)</span>;
-                    })()}
-                  </dd>
-                </>
-              )}
-              {tx.effectiveGasPrice && (
-                <>
-                  <dt>Effective gas price</dt>
-                  <dd>{weiToGwei(tx.effectiveGasPrice)}</dd>
-                </>
-              )}
-              {selector && (
-                <>
-                  <dt>Selector</dt>
-                  <dd>
-                    <code>{selector}</code>
-                  </dd>
-                </>
-              )}
-              <dt>Input</dt>
-              <dd>
-                {inputBytes === 0 ? (
-                  <em>(empty)</em>
-                ) : (
-                  <>
-                    <span className="dim small">{inputBytes} bytes</span>
-                    <pre className="raw">
-                      <code>{tx.input}</code>
-                    </pre>
-                  </>
-                )}
-              </dd>
-            </dl>
-
-            <h2>Logs ({tx.logs.length})</h2>
-            {tx.logs.length === 0 ? (
-              <p className="empty">No logs emitted.</p>
-            ) : (
-              tx.logs.map((log) => {
-                const transfer = decodeErc20Transfer(log);
-                return (
-                  <div key={log.logIndex} className="log">
-                    <div className="log-header">
-                      <span className="log-index">#{log.logIndex}</span>
-                      <code>
-                        <Link href={`/explorer/address/${log.address}`}>
-                          {shortHash(log.address, 8)}
-                        </Link>
-                      </code>
-                      {transfer && (
-                        <span className="event-badge">Transfer</span>
-                      )}
-                    </div>
-                    {transfer && (
-                      <dl className="decoded-event">
-                        <dt>Token</dt>
-                        <dd>
-                          <code>
-                            <Link href={`/explorer/address/${transfer.token}`}>
-                              {shortHash(transfer.token, 8)}
-                            </Link>
-                          </code>
-                        </dd>
-                        <dt>From</dt>
-                        <dd>
-                          <code>
-                            <Link href={`/explorer/address/${transfer.from}`}>
-                              {transfer.from}
-                            </Link>
-                          </code>
-                        </dd>
-                        <dt>To</dt>
-                        <dd>
-                          <code>
-                            <Link href={`/explorer/address/${transfer.to}`}>
-                              {transfer.to}
-                            </Link>
-                          </code>
-                        </dd>
-                        <dt>Amount</dt>
-                        <dd>
-                          <code>{transfer.amount}</code>{" "}
-                          <span className="dim">raw token units</span>
-                        </dd>
-                      </dl>
-                    )}
-                    <ul className="topics">
-                      {log.topics.map((t, i) => (
-                        <li key={`${log.logIndex}-t-${i}`}>
-                          <code>{t}</code>
-                        </li>
-                      ))}
-                    </ul>
-                    {log.data && log.data !== "0x" && (
-                      <>
-                        <div className="dim small" style={{ marginTop: 6 }}>
-                          Data ({(log.data.length - 2) / 2} bytes)
-                        </div>
-                        <pre className="raw">
-                          <code>{log.data}</code>
-                        </pre>
-                      </>
-                    )}
+                    {transfer && <span className="event-badge">Transfer</span>}
                   </div>
-                );
-              })
-            )}
-          </>
-        )}
-      </main>
-    </>
+                  {transfer && (
+                    <dl className="decoded-event">
+                      <dt>Token</dt>
+                      <dd>
+                        <code>
+                          <Link href={`/explorer/address/${transfer.token}`}>
+                            {shortHash(transfer.token, 8)}
+                          </Link>
+                        </code>
+                      </dd>
+                      <dt>From</dt>
+                      <dd>
+                        <code>
+                          <Link href={`/explorer/address/${transfer.from}`}>
+                            {transfer.from}
+                          </Link>
+                        </code>
+                      </dd>
+                      <dt>To</dt>
+                      <dd>
+                        <code>
+                          <Link href={`/explorer/address/${transfer.to}`}>
+                            {transfer.to}
+                          </Link>
+                        </code>
+                      </dd>
+                      <dt>Amount</dt>
+                      <dd>
+                        <code>{transfer.amount}</code>{" "}
+                        <span className="dim">raw token units</span>
+                      </dd>
+                    </dl>
+                  )}
+                  <ul className="topics">
+                    {log.topics.map((t, i) => (
+                      <li key={`${log.logIndex}-t-${i}`}>
+                        <code>{t}</code>
+                      </li>
+                    ))}
+                  </ul>
+                  {log.data && log.data !== "0x" && (
+                    <>
+                      <div className="dim small" style={{ marginTop: 6 }}>
+                        Data ({(log.data.length - 2) / 2} bytes)
+                      </div>
+                      <pre className="raw">
+                        <code>{log.data}</code>
+                      </pre>
+                    </>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </>
+      )}
+    </main>
   );
 }
