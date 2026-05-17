@@ -111,8 +111,7 @@ export function getAddrCooldownSecs(): number {
 export async function getContractAddress(
   name: string,
 ): Promise<Address | null> {
-  const path =
-    process.env.VIBENET_FAUCET_CONTRACTS_PATH ?? "/shared/contracts.json";
+  const path = process.env.VIBENET_CONTRACTS_PATH ?? "/shared/contracts.json";
   try {
     const raw = await readFile(path, "utf8");
     const contracts = JSON.parse(raw) as Record<string, string>;
