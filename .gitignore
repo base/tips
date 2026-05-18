@@ -31,3 +31,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# vibenet host-specific secrets (FAUCET_PRIVATE_KEY etc.)
+/docker/vibenet/env

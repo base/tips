@@ -1,11 +1,7 @@
 # base/ui
 
-Next.js app that powers the vibenet UI surface plus the internal TIPS
-block-metering tool.
-
-When deployed against the [vibenet](https://github.com/base/base/tree/main/etc/vibenet)
-devnet stack, a single instance of this app serves three subdomains via
-host-based routing:
+Next.js app + the entire vibenet devnet integration. A single instance
+serves three subdomains via host-based routing:
 
 | Subdomain                  | Pages served                                     |
 | -------------------------- | ------------------------------------------------ |
@@ -17,25 +13,28 @@ Subdomain routing happens in [`src/proxy.ts`](./src/proxy.ts), which reads
 the `Host` header and rewrites internally to the matching `/faucet` or
 `/explorer/*` path. The TIPS tool (separate product) is served at `/tips`.
 
+This repo owns the full vibenet product surface: UI, Caddy ingress,
+demo contracts (USDV/NFV), the faucet, the block explorer, and the
+docker compose orchestration. The only thing it depends on is the
+sibling [base/base](https://github.com/base/base) repo for the core
+devnet (L1 anvil, L2 base-client, batcher, builder, consensus). No
+modifications to base/base are needed.
+
 ---
 
 ## Running locally
 
-The recommended path is the full devnet stack via the sibling `base/base`
-repo. That brings up L1 + L2 + proxyd + the contract deployer along with
-this Next.js app, all wired together by `docker compose`.
-
 ```bash
-# Clone both repos as siblings
-git clone git@github.com:base/base.git ../base
-git clone git@github.com:base/ui.git    # this repo
+git clone git@github.com:base/ui.git
+cd ui
+cp docker/vibenet/env.example docker/vibenet/env
 
-# One-time: copy the vibenet env template (defaults work for local dev)
-cp ../base/etc/vibenet/vibenet-env.example ../base/etc/vibenet/vibenet-env
-
-# Bring up the full stack
-just -f ../base/etc/docker/Justfile vibe
+just vibe                                 # uses base/base @ main
+just vibe my-base-branch                  # checkout that branch in ../base
 ```
+
+`just vibe` clones the sibling `../base` repo if it doesn't exist and
+checks out the requested branch before bringing up the stack.
 
 Once it's up:
 
@@ -49,18 +48,24 @@ Once it's up:
 | `ws://localhost:18081/`            | WebSocket RPC (base-client direct)         |
 | `http://localhost:18082/`          | HTTP RPC (proxyd)                          |
 
-To rebuild only this app without resetting the chain (block history,
-deployed contracts, and the explorer index all survive):
+Common recipes:
 
 ```bash
-just -f ../base/etc/docker/Justfile vibe-ui
+just vibe-ui     # rebuild only the Next.js container (chain state survives)
+just vibe-down   # tear everything down and wipe volumes + chain state
+just vibe-logs [services]
+just vibe-ps    [services]
 ```
 
-To use a pre-built UI image instead of building from source:
+To skip cloning `base/base` source and use a pre-built UI image:
 
 ```bash
-VIBENET_UI_IMAGE=ghcr.io/base/ui:main just -f ../base/etc/docker/Justfile vibe
+VIBENET_UI_IMAGE=ghcr.io/base/ui:main just vibe
 ```
+
+For the full vibenet ops + customization guide (faucet config,
+contracts list, content edits, production TLS), see
+[`docker/vibenet/README.md`](./docker/vibenet/README.md).
 
 ---
 
@@ -113,7 +118,7 @@ echo "127.0.0.1 vibes.base.org faucet.vibes.base.org explorer.vibes.base.org" \
 
 In production, Cloudflare → Caddy → next-app preserves the `Host`
 header end-to-end. The Caddyfile lives in
-[`base/base/etc/vibenet/caddy/Caddyfile`](https://github.com/base/base/blob/main/etc/vibenet/caddy/Caddyfile).
+[`docker/vibenet/Caddyfile`](./docker/vibenet/Caddyfile).
 
 ---
 

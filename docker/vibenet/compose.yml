@@ -1,0 +1,172 @@
+# Vibenet overlay on top of base/base's etc/docker/docker-compose.yml.
+#
+# Run via the `just vibe` recipe in base/ui — it passes both files plus
+# --project-directory set to the base/ui repo root, so all relative paths
+# in THIS file resolve from there.
+#
+# Layers on:
+#   - next-app: Next.js app serving landing, faucet UI+API, and block
+#     explorer. Built from this repo (base/ui).
+#   - vibenet-setup: one-shot. Sweeps anvil balances -> faucet on L1 and
+#     L2, then deploys demo contracts and writes /shared/contracts.json.
+#   - vibenet-config-renderer: renders docker/vibenet/content.yaml ->
+#     config.json for the UI.
+#   - proxyd: per-method JSON-RPC rate limits. Built from base/base's
+#     Dockerfile.proxyd via the sibling repo.
+#   - base-client: WS port exposed directly (no proxy hop).
+#
+# Public TLS + subdomain routing can be layered with docker/vibenet/caddy.yml.
+
+services:
+  # --- Defense-in-depth memory caps on long-running core services ----------
+  base-client:
+    mem_limit: 96g
+    memswap_limit: 96g
+    # Expose WebSocket RPC directly — no proxy hop needed.
+    ports:
+      - "127.0.0.1:${VIBENET_WS_HOST_PORT:-18081}:${L2_CLIENT_WS_PORT}"
+  base-client-cl:
+    mem_limit: 16g
+    memswap_limit: 16g
+  base-builder:
+    mem_limit: 24g
+    memswap_limit: 24g
+  base-builder-cl:
+    mem_limit: 16g
+    memswap_limit: 16g
+  base-batcher:
+    mem_limit: 8g
+    memswap_limit: 8g
+
+  # --- Next.js app: landing page, faucet, block explorer -------------------
+  # Built from this repo's Dockerfile. Set VIBENET_UI_IMAGE to skip the
+  # build and pull a pre-built image instead:
+  #   VIBENET_UI_IMAGE=ghcr.io/base/ui:main just vibe
+  next-app:
+    image: ${VIBENET_UI_IMAGE:-vibenet-ui:local}
+    build:
+      context: ${VIBENET_UI_ROOT}
+      dockerfile: Dockerfile
+    container_name: vibenet-next-app
+    depends_on:
+      base-client:
+        condition: service_healthy
+      vibenet-config-renderer:
+        condition: service_completed_successfully
+    environment:
+      # Explorer indexer (background process inside the container)
+      - VIBESCAN_RPC_HTTP_URL=http://base-client:${L2_CLIENT_HTTP_PORT}
+      - VIBESCAN_RPC_WS_URL=ws://base-client:${L2_CLIENT_WS_PORT}
+      - VIBESCAN_CHAIN_ID=${L2_CHAIN_ID}
+      - VIBESCAN_DB_PATH=/data/vibescan.db
+      - VIBESCAN_START_BLOCK=${VIBESCAN_START_BLOCK:-0}
+      - VIBESCAN_BACKFILL_CONCURRENCY=${VIBESCAN_BACKFILL_CONCURRENCY:-16}
+      # Faucet signer
+      - VIBENET_FAUCET_RPC_URL=http://base-client:${L2_CLIENT_HTTP_PORT}
+      - VIBENET_FAUCET_CHAIN_ID=${L2_CHAIN_ID}
+      - VIBENET_FAUCET_PRIVATE_KEY=${FAUCET_PRIVATE_KEY}
+      - VIBENET_FAUCET_DRIP_WEI=${VIBENET_FAUCET_DRIP_WEI:-100000000000000000}
+      - VIBENET_FAUCET_IP_COOLDOWN_SECS=${VIBENET_FAUCET_IP_COOLDOWN_SECS:-3600}
+      - VIBENET_FAUCET_ADDR_COOLDOWN_SECS=${VIBENET_FAUCET_ADDR_COOLDOWN_SECS:-3600}
+      - VIBENET_FAUCET_USDV_DRIP_UNITS=${VIBENET_FAUCET_USDV_DRIP_UNITS:-1000000000}
+      # Rendered config + contract addresses (written by renderer/setup
+      # containers). VIBENET_CONTRACTS_PATH is read by both the faucet
+      # (to resolve USDV/NFV addresses before calling mint) and the
+      # /api/vibenet/contracts API route (to render the landing page list).
+      - VIBENET_CONFIG_PATH=/config/config.json
+      - VIBENET_CONTRACTS_PATH=/shared/contracts.json
+      # Branch/commit info surfaced in the landing page footer
+      - VIBENET_BRANCH=${VIBENET_BRANCH:-unknown}
+      - VIBENET_COMMIT=${VIBENET_COMMIT:-unknown}
+    ports:
+      # UI + faucet + explorer all on a single port for local dev.
+      # In production the caddy overlay routes subdomains to this port.
+      - "127.0.0.1:${VIBENET_HOST_PORT:-18080}:3000"
+    volumes:
+      - vibenet-shared:/shared:ro
+      - vibenet-config:/config:ro
+      - vibescan-data:/data
+    mem_limit: 1g
+    memswap_limit: 1g
+    restart: unless-stopped
+
+  # --- One-shot contract deployer ------------------------------------------
+  # Sweeps the standard anvil EOA balances on BOTH L1 and L2 to FAUCET_ADDR,
+  # then deploys the demo contracts. This avoids any need to modify the
+  # base/base devnet (no L1 genesis injection required).
+  vibenet-setup:
+    image: vibenet-setup:local
+    build:
+      context: ${VIBENET_UI_ROOT}/docker/vibenet/setup
+      dockerfile: Dockerfile
+    container_name: vibenet-setup
+    depends_on:
+      base-client:
+        condition: service_healthy
+    environment:
+      - L1_RPC_URL=http://l1-el:${L1_HTTP_PORT}
+      - L2_RPC_URL=http://base-client:${L2_CLIENT_HTTP_PORT}
+      - L2_CHAIN_ID=${L2_CHAIN_ID}
+      - FAUCET_ADDR=${FAUCET_ADDR}
+      - FAUCET_PRIVATE_KEY=${FAUCET_PRIVATE_KEY}
+      - OUT_FILE=/shared/contracts.json
+      - VIBENET_BRANCH=${VIBENET_BRANCH:-unknown}
+      - VIBENET_COMMIT=${VIBENET_COMMIT:-unknown}
+    volumes:
+      - vibenet-shared:/shared
+      - ${VIBENET_UI_ROOT}/docker/vibenet/setup/contracts.yaml:/setup/contracts.yaml:ro
+    entrypoint: ["/usr/local/bin/deploy-contracts.sh"]
+
+  # --- Renders content.yaml into config.json for the UI --------------------
+  vibenet-config-renderer:
+    image: mikefarah/yq:4.44.3
+    container_name: vibenet-config-renderer
+    user: "0:0"
+    volumes:
+      - ${VIBENET_UI_ROOT}/docker/vibenet/content.yaml:/in/content.yaml:ro
+      - vibenet-config:/out
+    environment:
+      - VIBENET_BRANCH=${VIBENET_BRANCH:-unknown}
+      - VIBENET_COMMIT=${VIBENET_COMMIT:-unknown}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        yq -o=json \
+          'with(.branch; . = strenv(VIBENET_BRANCH)) |
+           with(.commit; . = strenv(VIBENET_COMMIT))' \
+          /in/content.yaml > /out/config.json
+        echo "Wrote /out/config.json"
+    restart: "no"
+
+  # --- proxyd: per-method JSON-RPC rate limits -----------------------------
+  # Built from base/base's Dockerfile.proxyd (requires the sibling repo).
+  proxyd:
+    image: proxyd:local
+    build:
+      context: ${BASE_REPO_ROOT}/etc/docker
+      dockerfile: Dockerfile.proxyd
+    container_name: vibenet-proxyd
+    depends_on:
+      base-client:
+        condition: service_healthy
+    ports:
+      # HTTP RPC exposed directly (WS goes straight to base-client above).
+      - "127.0.0.1:${VIBENET_RPC_HOST_PORT:-18082}:8080"
+    volumes:
+      - ${VIBENET_UI_ROOT}/docker/vibenet/proxyd-ratelimit.toml:/config/proxyd-ratelimit.toml:ro
+    command: ["/config/proxyd-ratelimit.toml"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-X", "POST", "-H", "Content-Type: application/json", "-H", "X-Forwarded-For: 127.0.0.1", "--data", "{\"jsonrpc\":\"2.0\",\"method\":\"eth_chainId\",\"params\":[],\"id\":1}", "http://localhost:8080"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    mem_limit: 512m
+    memswap_limit: 512m
+    restart: unless-stopped
+
+volumes:
+  vibenet-shared:
+  vibenet-config:
+  vibescan-data:
