@@ -19,9 +19,14 @@ export function proxy(request: NextRequest) {
     });
   }
 
-  // Subdomain routing — only rewrite page paths, not /api/* which routes
-  // correctly regardless of which subdomain the request originates from.
-  if (!path.startsWith("/api")) {
+  // Subdomain routing — only rewrite page paths. Skip:
+  //   - /api/*           (resolves the same on every subdomain)
+  //   - anything with a file extension (favicons, static assets, robots.txt)
+  //     The Next.js icon.svg file convention generates a request to
+  //     /icon.svg at the root, and we don't want to rewrite that to e.g.
+  //     /faucet/icon.svg (which doesn't exist).
+  const isAsset = /\.[a-z0-9]+$/i.test(path);
+  if (!path.startsWith("/api") && !isAsset) {
     // faucet.vibes.base.org/* → /faucet/*
     if (host === `faucet.${DOMAIN}` && !path.startsWith("/faucet")) {
       const url = request.nextUrl.clone();
