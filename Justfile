@@ -66,13 +66,6 @@ vibe branch="main":
       exit 1
     fi
 
-    # Skip --build for the next-app when a pre-built image is pinned; otherwise
-    # we build from this repo's Dockerfile.
-    build_flag="--build"
-    if [ -n "${VIBENET_UI_IMAGE:-}" ]; then
-      build_flag="--pull missing"
-    fi
-
     export VIBENET_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
     export VIBENET_COMMIT="$(git rev-parse --short HEAD)"
 
@@ -85,7 +78,46 @@ vibe branch="main":
     # Tear down anything from a previous run so we always start clean.
     just vibe-down >/dev/null 2>&1 || true
 
-    cd {{ _base_repo }}/etc/docker && docker compose {{ _compose }} $caddy_overlay up -d $build_flag
+    # Pre-build every image we need, THEN `up --no-build`. We can't use
+    # `up --build` because setup-l1 and setup-l2 both have build configs
+    # that emit the same `devnet-setup:local` image tag — `up --build`
+    # runs them in parallel and the second export hits
+    #   "image devnet-setup:local: already exists"
+    # which kills the whole compose-up. base/base's own Justfile dodges
+    # this by pre-building everything and running `up --no-build`; we
+    # mirror that here.
+    echo "[vibe] pre-building images..."
+
+    # 1) base devnet rust services (client / builder / consensus / batcher)
+    case "$(uname -m)" in
+      x86_64)        platform_pair="linux-amd64" ;;
+      arm64|aarch64) platform_pair="linux-arm64" ;;
+      *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+    esac
+    ( cd {{ _base_repo }} \
+      && PROFILE=dev PLATFORM_PAIR="$platform_pair" \
+         docker buildx bake -f etc/docker/docker-bake.hcl devnet --load )
+
+    # 2) devnet-setup (the one that was racing — used by setup-l1 + setup-l2)
+    docker build -t devnet-setup:local \
+      -f {{ _base_repo }}/etc/docker/Dockerfile.devnet \
+      {{ _base_repo }}
+
+    # 3) proxyd (Go service from base/base's etc/docker context)
+    docker build -t proxyd:local \
+      -f {{ _base_repo }}/etc/docker/Dockerfile.proxyd \
+      {{ _base_repo }}/etc/docker
+
+    # 4) vibenet-setup (foundry deployer, lives in this repo)
+    docker build -t vibenet-setup:local {{ _ui_root }}/docker/vibenet/setup
+
+    # 5) the Next.js app — skip if a pre-built image is pinned
+    if [ -z "${VIBENET_UI_IMAGE:-}" ]; then
+      docker build -t vibenet-ui:local {{ _ui_root }}
+    fi
+
+    echo "[vibe] starting stack..."
+    cd {{ _base_repo }}/etc/docker && docker compose {{ _compose }} $caddy_overlay up -d --no-build
 
 # Stop vibenet and wipe all data, including named volumes (vibescan SQLite,
 # rendered config, shared contracts.json). The chain state in ../base/.devnet
