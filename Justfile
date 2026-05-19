@@ -78,7 +78,7 @@ vibe branch="main":
 
     caddy_overlay=
     if [ -f /etc/vibenet/tls/origin.crt ]; then
-      caddy_overlay="-f docker/vibenet/caddy.yml"
+      caddy_overlay="-f {{ _ui_root }}/docker/vibenet/caddy.yml"
       echo "[vibe] Caddy TLS overlay enabled (/etc/vibenet/tls/origin.crt found)"
     fi
 
@@ -95,7 +95,7 @@ vibe-down:
     set -euo pipefail
     caddy_overlay=
     if [ -f /etc/vibenet/tls/origin.crt ]; then
-      caddy_overlay="-f docker/vibenet/caddy.yml"
+      caddy_overlay="-f {{ _ui_root }}/docker/vibenet/caddy.yml"
     fi
     cd {{ _base_repo }}/etc/docker && docker compose {{ _compose }} $caddy_overlay \
       down --remove-orphans -v 2>/dev/null || true
@@ -117,7 +117,7 @@ vibe-ui:
     export VIBENET_COMMIT="$(git rev-parse --short HEAD)"
     caddy_overlay=
     if [ -f /etc/vibenet/tls/origin.crt ]; then
-      caddy_overlay="-f docker/vibenet/caddy.yml"
+      caddy_overlay="-f {{ _ui_root }}/docker/vibenet/caddy.yml"
     fi
     cd {{ _base_repo }}/etc/docker && docker compose {{ _compose }} $caddy_overlay \
       up -d --no-deps --build --force-recreate next-app
@@ -130,7 +130,7 @@ vibe-logs *services:
     set -euo pipefail
     caddy_overlay=
     if [ -f /etc/vibenet/tls/origin.crt ]; then
-      caddy_overlay="-f docker/vibenet/caddy.yml"
+      caddy_overlay="-f {{ _ui_root }}/docker/vibenet/caddy.yml"
     fi
     cd {{ _base_repo }}/etc/docker && docker compose {{ _compose }} $caddy_overlay logs -f {{ services }}
 
@@ -140,7 +140,7 @@ vibe-ps *services:
     set -euo pipefail
     caddy_overlay=
     if [ -f /etc/vibenet/tls/origin.crt ]; then
-      caddy_overlay="-f docker/vibenet/caddy.yml"
+      caddy_overlay="-f {{ _ui_root }}/docker/vibenet/caddy.yml"
     fi
     cd {{ _base_repo }}/etc/docker && docker compose {{ _compose }} $caddy_overlay ps {{ services }}
 
