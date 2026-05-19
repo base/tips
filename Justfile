@@ -66,8 +66,10 @@ vibe branch="main":
       exit 1
     fi
 
-    export VIBENET_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-    export VIBENET_COMMIT="$(git rev-parse --short HEAD)"
+    # The vibenet UI footer surfaces the BASE/BASE branch/commit (that's
+    # what determines the devnet behavior — base/ui is just the surface).
+    export VIBENET_BRANCH="$(git -C {{ _base_repo }} rev-parse --abbrev-ref HEAD)"
+    export VIBENET_COMMIT="$(git -C {{ _base_repo }} rev-parse --short HEAD)"
 
     caddy_overlay=
     if [ -f /etc/vibenet/tls/origin.crt ]; then
@@ -145,8 +147,8 @@ vibe-ui:
       echo "ERROR: docker/vibenet/env missing." >&2
       exit 1
     fi
-    export VIBENET_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-    export VIBENET_COMMIT="$(git rev-parse --short HEAD)"
+    export VIBENET_BRANCH="$(git -C {{ _base_repo }} rev-parse --abbrev-ref HEAD)"
+    export VIBENET_COMMIT="$(git -C {{ _base_repo }} rev-parse --short HEAD)"
     caddy_overlay=
     if [ -f /etc/vibenet/tls/origin.crt ]; then
       caddy_overlay="-f {{ _ui_root }}/docker/vibenet/caddy.yml"

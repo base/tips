@@ -371,8 +371,14 @@ export default function FaucetPage() {
           )}
         </span>
         <span className="footer-spacer" />
-        <a href="https://base.org" target="_blank" rel="noopener">
-          base.org
+        <a
+          className="brand"
+          href="https://base.org"
+          target="_blank"
+          rel="noopener"
+        >
+          <span className="brand-mark" aria-hidden="true" />
+          <span>base.org</span>
         </a>
       </footer>
     </>

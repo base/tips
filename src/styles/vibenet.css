@@ -861,6 +861,19 @@
   flex: 1;
 }
 
+/* Brand link inside the footer: smaller than the header brand to match the
+ * 13px footer font. Same blue square mark, just scaled down. */
+.vibenet-app .site-footer .brand {
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+}
+.vibenet-app .site-footer .brand .brand-mark {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
 /* ---------- responsive --------------------------------------------------- */
 
 @media (max-width: 640px) {

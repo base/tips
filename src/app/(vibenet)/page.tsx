@@ -350,14 +350,42 @@ export default function VibeHomePage() {
 
       <footer className="site-footer">
         <span>
-          branch <code>{config.branch ?? "unknown"}</code>
+          branch{" "}
+          {config.branch && config.branch !== "unknown" ? (
+            <a
+              href={`https://github.com/base/base/tree/${config.branch}`}
+              target="_blank"
+              rel="noopener"
+            >
+              <code>{config.branch}</code>
+            </a>
+          ) : (
+            <code>unknown</code>
+          )}
         </span>
         <span>
-          commit <code>{(config.commit ?? "unknown").slice(0, 12)}</code>
+          commit{" "}
+          {config.commit && config.commit !== "unknown" ? (
+            <a
+              href={`https://github.com/base/base/commit/${config.commit}`}
+              target="_blank"
+              rel="noopener"
+            >
+              <code>{config.commit.slice(0, 12)}</code>
+            </a>
+          ) : (
+            <code>unknown</code>
+          )}
         </span>
         <span className="footer-spacer" />
-        <a href="https://base.org" target="_blank" rel="noopener">
-          base.org
+        <a
+          className="brand"
+          href="https://base.org"
+          target="_blank"
+          rel="noopener"
+        >
+          <span className="brand-mark" aria-hidden="true" />
+          <span>base.org</span>
         </a>
       </footer>
     </>
