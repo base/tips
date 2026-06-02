@@ -2,6 +2,12 @@ import { type NextRequest, NextResponse } from "next/server";
 import { type Block, createPublicClient, type Hash, http } from "viem";
 import { mainnet } from "viem/chains";
 import {
+  getAuditEventsByTransactionHash,
+  isAuditEventBackend,
+  meterBundleResponseFromAuditEvent,
+  transactionMetadataFromAuditEvents,
+} from "@/lib/audit-events";
+import {
   type BlockData,
   type BlockTransaction,
   cacheBlockData,
@@ -82,6 +88,23 @@ async function enrichTransactionWithBundleData(txHash: string): Promise<{
   bundleId: string | null;
   meterBundleResponse: Record<string, unknown> | null;
 }> {
+  if (isAuditEventBackend()) {
+    const events = await getAuditEventsByTransactionHash(txHash);
+    const metadata = transactionMetadataFromAuditEvents(events);
+    const accepted = events.find(
+      (event) => event.event_type === "SIMULATION_ACCEPTED",
+    );
+    return {
+      bundleId: metadata?.bundle_ids[0] ?? null,
+      meterBundleResponse: accepted
+        ? (meterBundleResponseFromAuditEvent(accepted) as unknown as Record<
+            string,
+            unknown
+          >)
+        : null,
+    };
+  }
+
   const metadata = await getTransactionMetadataByHash(txHash);
   if (!metadata || metadata.bundle_ids.length === 0) {
     return { bundleId: null, meterBundleResponse: null };
@@ -111,6 +134,7 @@ async function buildAndCacheBlockData(
   rpcBlock: Block<bigint, true>,
   hash: Hash,
   number: bigint,
+  shouldCache = true,
 ): Promise<BlockData> {
   const transactions: BlockTransaction[] = await Promise.all(
     rpcBlock.transactions.map(async (tx, index) => {
@@ -137,7 +161,9 @@ async function buildAndCacheBlockData(
     cachedAt: Date.now(),
   };
 
-  await cacheBlockData(blockData);
+  if (shouldCache) {
+    await cacheBlockData(blockData);
+  }
 
   return blockData;
 }
@@ -197,6 +223,7 @@ export async function GET(
 ) {
   try {
     const { hash: identifier } = await params;
+    const auditBackend = isAuditEventBackend();
 
     // If the identifier is a block number, resolve it to a hash first
     if (isBlockNumber(identifier)) {
@@ -206,7 +233,9 @@ export async function GET(
       }
 
       // Check cache by resolved hash
-      const cachedBlock = await getBlockFromCache(rpcBlock.hash);
+      const cachedBlock = auditBackend
+        ? null
+        : await getBlockFromCache(rpcBlock.hash);
       if (cachedBlock) {
         const { updatedBlock, hasUpdates } =
           await refetchMissingTransactionSimulations(cachedBlock);
@@ -220,11 +249,14 @@ export async function GET(
         rpcBlock,
         rpcBlock.hash,
         rpcBlock.number,
+        !auditBackend,
       );
       return NextResponse.json(serializeBlockData(blockData));
     }
 
-    const cachedBlock = await getBlockFromCache(identifier);
+    const cachedBlock = auditBackend
+      ? null
+      : await getBlockFromCache(identifier);
     if (cachedBlock) {
       const { updatedBlock, hasUpdates } =
         await refetchMissingTransactionSimulations(cachedBlock);
@@ -245,6 +277,7 @@ export async function GET(
       rpcBlock,
       rpcBlock.hash,
       rpcBlock.number,
+      !auditBackend,
     );
     return NextResponse.json(serializeBlockData(blockData));
   } catch (error) {

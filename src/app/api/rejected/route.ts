@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import {
+  getAuditRejectedTransactionEvents,
+  isAuditEventBackend,
+  rejectedTransactionFromAuditEvent,
+} from "@/lib/audit-events";
+import {
   getRejectedTransaction,
   listRejectedTransactions,
   type RejectedTransaction,
@@ -11,6 +16,14 @@ export interface RejectedTransactionsResponse {
 
 export async function GET() {
   try {
+    if (isAuditEventBackend()) {
+      const transactions = (await getAuditRejectedTransactionEvents(100))
+        .map(rejectedTransactionFromAuditEvent)
+        .filter((tx): tx is RejectedTransaction => tx !== null);
+
+      return NextResponse.json({ transactions });
+    }
+
     const summaries = await listRejectedTransactions(100);
 
     const transactions = (

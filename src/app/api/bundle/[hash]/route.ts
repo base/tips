@@ -1,4 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
+import {
+  bundleHistoryFromAuditEvents,
+  getAuditEventsByBundle,
+  isAuditEventBackend,
+} from "@/lib/audit-events";
 import { type BundleEvent, getBundleHistory } from "@/lib/s3";
 
 export interface BundleHistoryResponse {
@@ -13,7 +18,9 @@ export async function GET(
   try {
     const { hash } = await params;
 
-    const bundle = await getBundleHistory(hash);
+    const bundle = isAuditEventBackend()
+      ? bundleHistoryFromAuditEvents(hash, await getAuditEventsByBundle(hash))
+      : await getBundleHistory(hash);
     if (!bundle) {
       return NextResponse.json({ error: "Bundle not found" }, { status: 404 });
     }
