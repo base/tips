@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { BundleHistoryResponse } from "@/app/api/bundle/[hash]/route";
-import type { BundleTransaction, MeterBundleResponse } from "@/lib/s3";
+import type {
+  BundleTransaction,
+  MeterBundleResponse,
+} from "@/lib/transaction-data";
 
 const WEI_PER_GWEI = 10n ** 9n;
 const WEI_PER_ETH = 10n ** 18n;

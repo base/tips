@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { BlockData, BlockTransaction } from "@/lib/s3";
+import type { BlockData, BlockTransaction } from "@/lib/transaction-data";
 
 const BLOCK_EXPLORER_URL = process.env.NEXT_PUBLIC_BLOCK_EXPLORER_URL;
 

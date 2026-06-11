@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 import {
   type AuditTransactionEventRecord,
   bundleHistoryFromAuditEvents,
-  isAuditEventBackend,
   rejectedTransactionFromAuditEvent,
   transactionMetadataFromAuditEvents,
 } from "./audit-events";
@@ -14,39 +13,33 @@ const acceptedEvent: AuditTransactionEventRecord = {
   event_time: "2026-06-02T00:00:00Z",
   ingested_at: "2026-06-02T00:00:01Z",
   producer: "ingress-rpc",
-  event_type: "SIMULATION_ACCEPTED",
+  event_type: "SIMULATION_SUCCEEDED",
   tx_hash: "0xabc",
   block_number: null,
   data: {
     bundle_hash: "0xbundle",
     bundle_id: "bundle-id",
-    state_block_number: 123,
-    total_gas_used: 21000,
-    total_execution_time_us: "500",
-    state_root_time_us: "50",
-    results: [
-      {
-        txHash: "0xabc",
-        fromAddress: "0xsender",
-        toAddress: "0xto",
-        gasUsed: 21000,
-        executionTimeUs: "500",
-      },
-    ],
+    meter_bundle_response: {
+      bundleHash: "0xbundle",
+      stateBlockNumber: 123,
+      totalGasUsed: 21000,
+      totalExecutionTimeUs: "500",
+      stateRootTimeUs: "50",
+      results: [
+        {
+          txHash: "0xabc",
+          fromAddress: "0xsender",
+          toAddress: "0xto",
+          gasUsed: 21000,
+          executionTimeUs: "500",
+        },
+      ],
+    },
   },
 };
 
 describe("audit event route adapters", () => {
-  test("old mode remains the default unless the audit backend flag is set", () => {
-    delete process.env.TIPS_UI_QUERY_BACKEND;
-    assert.equal(isAuditEventBackend(), false);
-
-    process.env.TIPS_UI_QUERY_BACKEND = "audit";
-    assert.equal(isAuditEventBackend(), true);
-    delete process.env.TIPS_UI_QUERY_BACKEND;
-  });
-
-  test("new mode adapts audit bundle events to the existing bundle route shape", () => {
+  test("adapts audit bundle events to the existing bundle route shape", () => {
     const history = bundleHistoryFromAuditEvents("0xbundle", [acceptedEvent]);
 
     assert.equal(history?.history.length, 1);
@@ -58,13 +51,13 @@ describe("audit event route adapters", () => {
     );
   });
 
-  test("new mode derives transaction metadata from audit join fields", () => {
+  test("derives transaction metadata from audit join fields", () => {
     const metadata = transactionMetadataFromAuditEvents([acceptedEvent]);
 
     assert.deepEqual(metadata?.bundle_ids, ["bundle-id"]);
   });
 
-  test("new mode adapts rejected audit events to the existing rejected route shape", () => {
+  test("adapts rejected audit events to the existing rejected route shape", () => {
     const rejected = rejectedTransactionFromAuditEvent({
       ...acceptedEvent,
       event_id: "event-2",

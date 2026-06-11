@@ -5,14 +5,10 @@ import type {
   RejectedTransaction,
   RejectionReason,
   TransactionMetadata,
-} from "@/lib/s3";
+} from "@/lib/transaction-data";
 
 const AUDIT_RPC_URL =
   process.env.TIPS_UI_AUDIT_RPC_URL || "http://localhost:8080";
-
-export function isAuditEventBackend(): boolean {
-  return process.env.TIPS_UI_QUERY_BACKEND === "audit";
-}
 
 export interface AuditTransactionEventRecord {
   schema_version: string;
@@ -141,7 +137,7 @@ export function meterBundleResponseFromAuditEvent(
   event: AuditTransactionEventRecord,
 ): MeterBundleResponse | null {
   if (
-    event.event_type !== "SIMULATION_ACCEPTED" &&
+    event.event_type !== "SIMULATION_SUCCEEDED" &&
     event.event_type !== "BUILDER_REJECTED"
   ) {
     return null;
@@ -153,7 +149,7 @@ export function rejectedTransactionFromAuditEvent(
   event: AuditTransactionEventRecord,
 ): RejectedTransaction | null {
   if (
-    event.event_type !== "SIMULATION_REJECTED" &&
+    event.event_type !== "SIMULATION_FAILED" &&
     event.event_type !== "BUILDER_REJECTED"
   ) {
     return null;
@@ -177,7 +173,7 @@ function bundleEventFromAuditEvent(
   event: AuditTransactionEventRecord,
 ): BundleEvent {
   const timestamp = Date.parse(event.event_time);
-  if (event.event_type === "SIMULATION_ACCEPTED") {
+  if (event.event_type === "SIMULATION_SUCCEEDED") {
     return {
       event: "Received",
       data: {
@@ -216,13 +212,15 @@ function bundleEventFromAuditEvent(
 function meterBundleResponseFromData(
   data: Record<string, unknown>,
 ): MeterBundleResponse {
+  const metering = recordField(data.meter_bundle_response) ?? data;
   return {
     bundleGasPrice: "0",
-    bundleHash: stringField(data.bundle_hash) ?? "",
+    bundleHash:
+      stringField(metering.bundleHash) ?? stringField(data.bundle_hash) ?? "",
     coinbaseDiff: "0",
     ethSentToCoinbase: "0",
     gasFees: "0",
-    results: arrayField(data.results).map((result) => ({
+    results: arrayField(metering.results).map((result) => ({
       coinbaseDiff: "0",
       ethSentToCoinbase: "0",
       fromAddress: stringField(result.fromAddress) ?? "",
@@ -234,27 +232,32 @@ function meterBundleResponseFromData(
       value: "0",
       executionTimeUs: numberField(result.executionTimeUs) ?? 0,
     })),
-    stateBlockNumber: numberField(data.state_block_number) ?? 0,
-    totalGasUsed: numberField(data.total_gas_used) ?? 0,
-    totalExecutionTimeUs: numberField(data.total_execution_time_us) ?? 0,
-    stateRootTimeUs: numberField(data.state_root_time_us) ?? 0,
+    stateBlockNumber: numberField(metering.stateBlockNumber) ?? 0,
+    totalGasUsed: numberField(metering.totalGasUsed) ?? 0,
+    totalExecutionTimeUs: numberField(metering.totalExecutionTimeUs) ?? 0,
+    stateRootTimeUs: numberField(metering.stateRootTimeUs) ?? 0,
     stateRootAccountLeafCount:
-      numberField(data.state_root_account_leaf_count) ?? 0,
+      numberField(metering.stateRootAccountLeafCount) ?? 0,
     stateRootAccountBranchCount:
-      numberField(data.state_root_account_branch_count) ?? 0,
+      numberField(metering.stateRootAccountBranchCount) ?? 0,
     stateRootStorageLeafCount:
-      numberField(data.state_root_storage_leaf_count) ?? 0,
+      numberField(metering.stateRootStorageLeafCount) ?? 0,
     stateRootStorageBranchCount:
-      numberField(data.state_root_storage_branch_count) ?? 0,
+      numberField(metering.stateRootStorageBranchCount) ?? 0,
   };
 }
 
 function rejectionReasonFromData(
   data: Record<string, unknown>,
-): RejectionReason {
+): RejectionReason | string {
   const reason = data.reason;
   if (isRecord(reason)) {
     return reason as RejectionReason;
+  }
+
+  const rejectionReason = stringField(data.rejection_reason);
+  if (rejectionReason !== null) {
+    return rejectionReason;
   }
 
   return {};
@@ -275,6 +278,10 @@ function numberField(value: unknown): number | null {
 
 function arrayField(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter(isRecord) : [];
+}
+
+function recordField(value: unknown): Record<string, unknown> | null {
+  return isRecord(value) ? value : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -7,7 +7,7 @@ import {
   formatRejectionReason,
   type MeterBundleResponse,
   type RejectedTransaction,
-} from "@/lib/s3";
+} from "@/lib/transaction-data";
 import type { BlockSummary, BlocksResponse } from "./api/blocks/route";
 import type { RejectedTransactionsResponse } from "./api/rejected/route";
 

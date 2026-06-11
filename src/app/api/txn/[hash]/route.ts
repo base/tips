@@ -3,14 +3,9 @@ import {
   bundleHistoryFromAuditEvents,
   getAuditEventsByBundle,
   getAuditEventsByTransactionHash,
-  isAuditEventBackend,
   transactionMetadataFromAuditEvents,
 } from "@/lib/audit-events";
-import {
-  type BundleEvent,
-  getBundleHistory,
-  getTransactionMetadataByHash,
-} from "@/lib/s3";
+import type { BundleEvent } from "@/lib/transaction-data";
 
 export interface TransactionEvent {
   type: string;
@@ -48,36 +43,8 @@ export async function GET(
   try {
     const { hash } = await params;
 
-    if (isAuditEventBackend()) {
-      const events = await getAuditEventsByTransactionHash(hash);
-      const metadata = transactionMetadataFromAuditEvents(events);
-      if (!metadata) {
-        return NextResponse.json(
-          { error: "Transaction not found" },
-          { status: 404 },
-        );
-      }
-
-      const bundleId = metadata.bundle_ids[0];
-      const bundle =
-        bundleId !== undefined
-          ? bundleHistoryFromAuditEvents(
-              bundleId,
-              await getAuditEventsByBundle(bundleId),
-            )
-          : { history: [] };
-
-      const response: TransactionHistoryResponse = {
-        hash,
-        bundle_ids: metadata.bundle_ids,
-        history: bundle?.history ?? [],
-      };
-
-      return NextResponse.json(response);
-    }
-
-    const metadata = await getTransactionMetadataByHash(hash);
-
+    const events = await getAuditEventsByTransactionHash(hash);
+    const metadata = transactionMetadataFromAuditEvents(events);
     if (!metadata) {
       return NextResponse.json(
         { error: "Transaction not found" },
@@ -85,16 +52,19 @@ export async function GET(
       );
     }
 
-    // TODO: Can be in multiple bundles
-    const bundle = await getBundleHistory(metadata.bundle_ids[0]);
-    if (!bundle) {
-      return NextResponse.json({ error: "Bundle not found" }, { status: 404 });
-    }
+    const bundleId = metadata.bundle_ids[0];
+    const bundle =
+      bundleId !== undefined
+        ? bundleHistoryFromAuditEvents(
+            bundleId,
+            await getAuditEventsByBundle(bundleId),
+          )
+        : { history: [] };
 
     const response: TransactionHistoryResponse = {
       hash,
       bundle_ids: metadata.bundle_ids,
-      history: bundle.history,
+      history: bundle?.history ?? [],
     };
 
     return NextResponse.json(response);
