@@ -151,7 +151,10 @@ export function EventHistoryRow({
   highlightIncluded?: boolean;
 }) {
   const [jsonExpanded, setJsonExpanded] = useState(false);
-  const success = highlightIncluded && event.event === "BUILDER_INCLUDED";
+  const success =
+    highlightIncluded &&
+    (event.event === "BUILDER_INCLUDED" ||
+      event.event === "BUILDER_FLASHBLOCK_PUBLISHED");
   const chips = metadataChips(event);
   const elapsedMs = event.data.timestamp - startTimestamp;
 
