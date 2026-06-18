@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { EventHistoryRow } from "@/app/event-history-row";
 import type { BlockData, BlockTransaction } from "@/lib/transaction-data";
 
 const BLOCK_EXPLORER_URL = process.env.NEXT_PUBLIC_BLOCK_EXPLORER_URL;
@@ -93,6 +94,37 @@ function Card({
     >
       {children}
     </div>
+  );
+}
+
+function EventHistory({
+  events,
+}: {
+  events: NonNullable<BlockData["eventHistory"]>;
+}) {
+  if (events.length === 0) {
+    return (
+      <Card className="p-6">
+        <div className="text-center text-sm text-gray-500">
+          No transaction events recorded for this block.
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="p-6">
+      <div>
+        {events.map((event, index) => (
+          <EventHistoryRow
+            key={`${event.data.key}-${index}`}
+            event={event}
+            isLast={index === events.length - 1}
+            startTimestamp={events[0]?.data.timestamp ?? event.data.timestamp}
+          />
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -520,6 +552,13 @@ export default function BlockPage({ params }: PageProps) {
                   </div>
                 )}
               </Card>
+            </section>
+
+            <section>
+              <h2 className="text-base font-semibold text-gray-900 mb-4">
+                Event History
+              </h2>
+              <EventHistory events={data.eventHistory ?? []} />
             </section>
           </div>
         )}

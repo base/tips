@@ -2,11 +2,21 @@ import { type NextRequest, NextResponse } from "next/server";
 import { type Block, createPublicClient, type Hash, http } from "viem";
 import { mainnet } from "viem/chains";
 import {
+  bundleHistoryFromAuditEvents,
+  getAuditEventsByBlockNumber,
   getAuditEventsByTransactionHash,
   meterBundleResponseFromAuditEvent,
   transactionMetadataFromAuditEvents,
 } from "@/lib/audit-events";
 import type { BlockData, BlockTransaction } from "@/lib/transaction-data";
+import { getBlockFromCache } from "@/lib/s3";
+
+const BLOCK_EVENT_TYPES = new Set([
+  "BUILDER_FLASHBLOCK_STARTED",
+  "BUILDER_FLASHBLOCK_PUBLISHED",
+  "BUILDER_FLASHBLOCK_BUILD_STOPPED",
+  "BUILDER_PAYLOAD_FINALIZED",
+]);
 
 function serializeBlockData(block: BlockData) {
   return {
@@ -32,6 +42,7 @@ function serializeBlockData(block: BlockData) {
         metering,
       };
     }),
+    eventHistory: block.eventHistory ?? [],
   };
 }
 
@@ -121,6 +132,13 @@ async function buildAndCacheBlockData(
     number,
     timestamp: rpcBlock.timestamp,
     transactions,
+    eventHistory:
+      bundleHistoryFromAuditEvents(
+        hash,
+        (await getAuditEventsByBlockNumber(Number(number))).filter((event) =>
+          BLOCK_EVENT_TYPES.has(event.event_type),
+        ),
+      )?.history ?? [],
     gasUsed: rpcBlock.gasUsed,
     gasLimit: rpcBlock.gasLimit,
     cachedAt: Date.now(),
@@ -153,6 +171,10 @@ export async function GET(
 
     const rpcBlock = await fetchBlockFromRpc(identifier);
     if (!rpcBlock || !rpcBlock.hash || !rpcBlock.number) {
+      const cachedBlock = await getBlockFromCache(identifier);
+      if (cachedBlock) {
+        return NextResponse.json(serializeBlockData(cachedBlock));
+      }
       return NextResponse.json({ error: "Block not found" }, { status: 404 });
     }
 

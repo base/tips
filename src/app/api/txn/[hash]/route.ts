@@ -1,11 +1,16 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
   bundleHistoryFromAuditEvents,
-  getAuditEventsByBundle,
+  getJoinedAuditEventsByBundle,
   getAuditEventsByTransactionHash,
+  mergeAuditEvents,
   transactionMetadataFromAuditEvents,
 } from "@/lib/audit-events";
 import type { BundleEvent } from "@/lib/transaction-data";
+import {
+  getBundleHistory,
+  getTransactionMetadataByHash,
+} from "@/lib/s3";
 
 export interface TransactionEvent {
   type: string;
@@ -43,8 +48,12 @@ export async function GET(
   try {
     const { hash } = await params;
 
-    const events = await getAuditEventsByTransactionHash(hash);
-    const metadata = transactionMetadataFromAuditEvents(events);
+    const audit = await getAuditTransactionHistory(hash);
+    if (audit) {
+      return NextResponse.json(audit);
+    }
+
+    const metadata = await getTransactionMetadataByHash(hash);
     if (!metadata) {
       return NextResponse.json(
         { error: "Transaction not found" },
@@ -53,18 +62,15 @@ export async function GET(
     }
 
     const bundleId = metadata.bundle_ids[0];
-    const bundle =
-      bundleId !== undefined
-        ? bundleHistoryFromAuditEvents(
-            bundleId,
-            await getAuditEventsByBundle(bundleId),
-          )
-        : { history: [] };
+    const bundle = bundleId ? await getBundleHistory(bundleId) : null;
+    if (!bundle) {
+      return NextResponse.json({ error: "Bundle not found" }, { status: 404 });
+    }
 
     const response: TransactionHistoryResponse = {
       hash,
       bundle_ids: metadata.bundle_ids,
-      history: bundle?.history ?? [],
+      history: bundle.history,
     };
 
     return NextResponse.json(response);
@@ -74,5 +80,37 @@ export async function GET(
       { error: "Internal server error" },
       { status: 500 },
     );
+  }
+}
+
+async function getAuditTransactionHistory(
+  hash: string,
+): Promise<TransactionHistoryResponse | null> {
+  try {
+    const events = await getAuditEventsByTransactionHash(hash);
+    const metadata = transactionMetadataFromAuditEvents(events);
+    if (!metadata) return null;
+
+    const bundleId = metadata.bundle_ids[0];
+    let history: BundleEvent[] = [];
+    if (bundleId !== undefined) {
+      const bundle = bundleHistoryFromAuditEvents(
+        bundleId,
+        mergeAuditEvents([
+          await getJoinedAuditEventsByBundle(bundleId),
+          events,
+        ]),
+      );
+      history = bundle?.history ?? [];
+    }
+
+    return {
+      hash,
+      bundle_ids: metadata.bundle_ids,
+      history,
+    };
+  } catch (error) {
+    console.error("Falling back to S3 transaction history:", error);
+    return null;
   }
 }

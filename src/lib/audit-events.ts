@@ -1,6 +1,7 @@
 import type {
   BundleEvent,
   BundleHistory,
+  BundleTransaction,
   MeterBundleResponse,
   RejectedTransaction,
   RejectionReason,
@@ -133,6 +134,141 @@ export function bundleHistoryFromAuditEvents(
   };
 }
 
+export function bundleKeysFromAuditEvents(
+  bundleKey: string,
+  events: AuditTransactionEventRecord[],
+): string[] {
+  return Array.from(
+    new Set(
+      [
+        bundleKey,
+        ...events.flatMap((event) => [
+          stringField(event.data.bundle_id),
+          stringField(event.data.bundle_hash),
+        ]),
+      ].filter((value): value is string => value !== null),
+    ),
+  );
+}
+
+export function transactionHashesFromAuditEvents(
+  events: AuditTransactionEventRecord[],
+): string[] {
+  return Array.from(
+    new Set(
+      events
+        .flatMap((event) => [
+          event.tx_hash,
+          ...arrayField(recordField(event.data.meter_bundle_response)?.results)
+            .map((result) => stringField(result.txHash))
+            .filter((value): value is string => value !== null),
+        ])
+        .filter((value): value is string => value !== null),
+    ),
+  );
+}
+
+interface PayloadFlashblockContext {
+  payloadId: string;
+  blockNumber: number;
+  flashblockIndex: number;
+}
+
+function payloadFlashblockContextsFromAuditEvents(
+  events: AuditTransactionEventRecord[],
+): PayloadFlashblockContext[] {
+  const contexts = new Map<string, PayloadFlashblockContext>();
+  for (const event of events) {
+    const payloadId = stringField(event.payload_id);
+    const blockNumber = numberField(event.block_number);
+    const flashblockIndex = numberField(event.data.flashblock_index);
+    if (payloadId === null || blockNumber === null || flashblockIndex === null) {
+      continue;
+    }
+
+    contexts.set(`${payloadId}:${blockNumber}:${flashblockIndex}`, {
+      payloadId,
+      blockNumber,
+      flashblockIndex,
+    });
+  }
+  return Array.from(contexts.values());
+}
+
+async function getPayloadContextEvents(
+  events: AuditTransactionEventRecord[],
+): Promise<AuditTransactionEventRecord[]> {
+  const contexts = payloadFlashblockContextsFromAuditEvents(events);
+  if (contexts.length === 0) return [];
+
+  const blockNumbers = Array.from(
+    new Set(contexts.map((context) => context.blockNumber)),
+  );
+  const blockEventGroups = await Promise.all(
+    blockNumbers.map((blockNumber) => getAuditEventsByBlockNumber(blockNumber)),
+  );
+
+  return blockEventGroups.flat().filter((event) => {
+    const payloadId = stringField(event.payload_id);
+    if (payloadId === null) return false;
+
+    if (event.event_type === "BUILDER_PAYLOAD_FINALIZED") {
+      return contexts.some((context) => context.payloadId === payloadId);
+    }
+
+    if (
+      event.event_type !== "BUILDER_FLASHBLOCK_STARTED" &&
+      event.event_type !== "BUILDER_FLASHBLOCK_PUBLISHED"
+    ) {
+      return false;
+    }
+
+    const blockNumber = numberField(event.block_number);
+    const flashblockIndex = numberField(event.data.flashblock_index);
+    return contexts.some(
+      (context) =>
+        context.payloadId === payloadId &&
+        context.blockNumber === blockNumber &&
+        context.flashblockIndex === flashblockIndex,
+    );
+  });
+}
+
+export async function getJoinedAuditEventsByBundle(
+  bundleKey: string,
+): Promise<AuditTransactionEventRecord[]> {
+  const initialEvents = await getAuditEventsByBundle(bundleKey);
+  const bundleKeys = bundleKeysFromAuditEvents(bundleKey, initialEvents);
+  const relatedBundleEventGroups = await Promise.all(
+    bundleKeys
+      .filter((key) => key !== bundleKey)
+      .map((key) => getAuditEventsByBundle(key)),
+  );
+  const bundleEvents = mergeAuditEvents([
+    initialEvents,
+    ...relatedBundleEventGroups,
+  ]);
+  const txHashes = transactionHashesFromAuditEvents(bundleEvents);
+  const txEventGroups = await Promise.all(
+    txHashes.map((txHash) => getAuditEventsByTransactionHash(txHash)),
+  );
+  const txEvents = mergeAuditEvents(txEventGroups);
+  const payloadContextEvents = await getPayloadContextEvents(txEvents);
+  return mergeAuditEvents([bundleEvents, txEvents, payloadContextEvents]);
+}
+
+export function mergeAuditEvents(
+  eventGroups: AuditTransactionEventRecord[][],
+): AuditTransactionEventRecord[] {
+  const eventsById = new Map<string, AuditTransactionEventRecord>();
+  for (const event of eventGroups.flat()) {
+    eventsById.set(event.event_id, event);
+  }
+  return Array.from(eventsById.values()).sort(
+    (lhs, rhs) => Date.parse(lhs.event_time) - Date.parse(rhs.event_time),
+  );
+}
+
 export function meterBundleResponseFromAuditEvent(
   event: AuditTransactionEventRecord,
 ): MeterBundleResponse | null {
@@ -175,13 +311,20 @@ function bundleEventFromAuditEvent(
   const timestamp = Date.parse(event.event_time);
   if (event.event_type === "SIMULATION_SUCCEEDED") {
     return {
-      event: "Received",
+      event: event.event_type,
       data: {
         key: event.event_id,
         timestamp,
+        producer: event.producer,
+        reason:
+          stringField(event.data.rejection_reason) ??
+          stringField(event.data.reason) ??
+          undefined,
+        target: stringField(event.data.target) ?? undefined,
+        originalEvent: event,
         bundle: {
           uuid: stringField(event.data.bundle_id) ?? bundleKey,
-          txs: [],
+          txs: transactionsFromMeterBundleResponse(event.data),
           block_number: String(event.data.state_block_number ?? ""),
           max_timestamp: 0,
           reverting_tx_hashes: event.tx_hash ? [event.tx_hash] : [],
@@ -201,12 +344,40 @@ function bundleEventFromAuditEvent(
         numberField(event.data.state_block_number) ??
         undefined,
       block_hash: event.block_hash ?? undefined,
+      flashblock_index: numberField(event.data.flashblock_index) ?? undefined,
+      producer: event.producer,
       reason:
         stringField(event.data.rejection_reason) ??
         stringField(event.data.reason) ??
         undefined,
+      target: stringField(event.data.target) ?? undefined,
+      originalEvent: event,
     },
   };
+}
+
+function transactionsFromMeterBundleResponse(
+  data: Record<string, unknown>,
+): BundleTransaction[] {
+  const metering = recordField(data.meter_bundle_response) ?? data;
+  return arrayField(metering.results).map((result) => ({
+    signer: stringField(result.fromAddress) ?? "",
+    type: "",
+    chainId: "",
+    nonce: "0x0",
+    gas: numberToHex(numberField(result.gasUsed) ?? 0),
+    maxFeePerGas: stringField(result.gasPrice) ?? "0x0",
+    maxPriorityFeePerGas: "0x0",
+    to: stringField(result.toAddress),
+    value: stringField(result.value) ?? "0x0",
+    accessList: [],
+    input: "0x",
+    r: "",
+    s: "",
+    yParity: "",
+    v: "",
+    hash: stringField(result.txHash) ?? "",
+  }));
 }
 
 function meterBundleResponseFromData(
@@ -214,22 +385,22 @@ function meterBundleResponseFromData(
 ): MeterBundleResponse {
   const metering = recordField(data.meter_bundle_response) ?? data;
   return {
-    bundleGasPrice: "0",
+    bundleGasPrice: stringField(metering.bundleGasPrice) ?? "0",
     bundleHash:
       stringField(metering.bundleHash) ?? stringField(data.bundle_hash) ?? "",
-    coinbaseDiff: "0",
-    ethSentToCoinbase: "0",
-    gasFees: "0",
+    coinbaseDiff: stringField(metering.coinbaseDiff) ?? "0",
+    ethSentToCoinbase: stringField(metering.ethSentToCoinbase) ?? "0",
+    gasFees: stringField(metering.gasFees) ?? "0",
     results: arrayField(metering.results).map((result) => ({
-      coinbaseDiff: "0",
-      ethSentToCoinbase: "0",
+      coinbaseDiff: stringField(result.coinbaseDiff) ?? "0",
+      ethSentToCoinbase: stringField(result.ethSentToCoinbase) ?? "0",
       fromAddress: stringField(result.fromAddress) ?? "",
-      gasFees: "0",
-      gasPrice: "0",
+      gasFees: stringField(result.gasFees) ?? "0",
+      gasPrice: stringField(result.gasPrice) ?? "0",
       gasUsed: numberField(result.gasUsed) ?? 0,
       toAddress: stringField(result.toAddress) ?? "",
       txHash: stringField(result.txHash) ?? "",
-      value: "0",
+      value: stringField(result.value) ?? "0",
       executionTimeUs: numberField(result.executionTimeUs) ?? 0,
     })),
     stateBlockNumber: numberField(metering.stateBlockNumber) ?? 0,
@@ -274,6 +445,10 @@ function numberField(value: unknown): number | null {
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
+}
+
+function numberToHex(value: number): string {
+  return `0x${Math.max(0, Math.trunc(value)).toString(16)}`;
 }
 
 function arrayField(value: unknown): Record<string, unknown>[] {

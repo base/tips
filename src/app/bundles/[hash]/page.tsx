@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { BundleHistoryResponse } from "@/app/api/bundle/[hash]/route";
+import { EventHistoryRow } from "@/app/event-history-row";
 import type {
   BundleTransaction,
   MeterBundleResponse,
@@ -116,29 +117,6 @@ function CopyButton({ text }: { text: string }) {
         </svg>
       )}
     </button>
-  );
-}
-
-function Badge({
-  children,
-  variant = "default",
-}: {
-  children: React.ReactNode;
-  variant?: "default" | "success" | "warning" | "error";
-}) {
-  const variants = {
-    default: "bg-blue-50 text-blue-700 ring-blue-600/20",
-    success: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
-    warning: "bg-amber-50 text-amber-700 ring-amber-600/20",
-    error: "bg-red-50 text-red-700 ring-red-600/20",
-  };
-
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${variants[variant]}`}
-    >
-      {children}
-    </span>
   );
 }
 
@@ -408,70 +386,19 @@ function SimulationCard({ meter }: { meter: MeterBundleResponse }) {
   );
 }
 
-function TimelineEventDetails({
-  event,
-}: {
-  event: BundleHistoryResponse["history"][0];
-}) {
-  if (event.event === "BlockIncluded" && event.data?.block_hash) {
-    return (
-      <div className="flex items-center gap-2">
-        <Badge variant="success">{event.event}</Badge>
-        <Link
-          href={`/block/${event.data.block_hash}`}
-          className="text-xs font-mono text-blue-600 hover:underline"
-        >
-          Block #{event.data.block_number}
-        </Link>
-      </div>
-    );
-  }
-
-  if (event.event === "BuilderIncluded" && event.data?.builder) {
-    return (
-      <div className="flex items-center gap-2">
-        <Badge>{event.event}</Badge>
-        <span className="text-xs text-gray-500">
-          {event.data.builder} (flashblock #{event.data.flashblock_index})
-        </span>
-      </div>
-    );
-  }
-
-  if (event.event === "Dropped" && event.data?.reason) {
-    return (
-      <div className="flex items-center gap-2">
-        <Badge variant="error">{event.event}</Badge>
-        <span className="text-xs text-gray-500">{event.data.reason}</span>
-      </div>
-    );
-  }
-
-  return <Badge>{event.event}</Badge>;
-}
-
 function Timeline({ events }: { events: BundleHistoryResponse["history"] }) {
   if (events.length === 0) return null;
 
   return (
-    <div className="divide-y divide-gray-100">
+    <div>
       {events.map((event, index) => (
-        <div
+        <EventHistoryRow
           key={`${event.data?.key}-${index}`}
-          className="flex items-center gap-4 py-3 first:pt-0 last:pb-0"
-        >
-          <div className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-100 shrink-0">
-            <div className="w-2 h-2 rounded-full bg-blue-600" />
-          </div>
-          <div className="flex-1 flex items-center justify-between gap-4">
-            <TimelineEventDetails event={event} />
-            <time className="text-sm text-gray-500 tabular-nums">
-              {event.data?.timestamp
-                ? new Date(event.data.timestamp).toLocaleString()
-                : "—"}
-            </time>
-          </div>
-        </div>
+          event={event}
+          isLast={index === events.length - 1}
+          startTimestamp={events[0]?.data.timestamp ?? event.data.timestamp}
+          highlightIncluded
+        />
       ))}
     </div>
   );

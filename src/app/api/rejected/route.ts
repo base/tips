@@ -4,6 +4,10 @@ import {
   rejectedTransactionFromAuditEvent,
 } from "@/lib/audit-events";
 import type { RejectedTransaction } from "@/lib/transaction-data";
+import {
+  getRejectedTransaction,
+  listRejectedTransactions,
+} from "@/lib/s3";
 
 export interface RejectedTransactionsResponse {
   transactions: RejectedTransaction[];
@@ -11,9 +15,11 @@ export interface RejectedTransactionsResponse {
 
 export async function GET() {
   try {
-    const transactions = (await getAuditRejectedTransactionEvents(100))
-      .map(rejectedTransactionFromAuditEvent)
-      .filter((tx): tx is RejectedTransaction => tx !== null);
+    const auditTransactions = await getAuditRejectedTransactions();
+    const transactions =
+      auditTransactions.length > 0
+        ? auditTransactions
+        : await getS3RejectedTransactions();
 
     const response: RejectedTransactionsResponse = { transactions };
     return NextResponse.json(response);
@@ -24,4 +30,25 @@ export async function GET() {
       { status: 500 },
     );
   }
+}
+
+async function getAuditRejectedTransactions(): Promise<RejectedTransaction[]> {
+  try {
+    return (await getAuditRejectedTransactionEvents(100))
+      .map(rejectedTransactionFromAuditEvent)
+      .filter((tx): tx is RejectedTransaction => tx !== null);
+  } catch (error) {
+    console.error("Falling back to S3 rejected transactions:", error);
+    return [];
+  }
+}
+
+async function getS3RejectedTransactions(): Promise<RejectedTransaction[]> {
+  const summaries = await listRejectedTransactions(100);
+  const transactions = await Promise.all(
+    summaries.map((summary) =>
+      getRejectedTransaction(summary.blockNumber, summary.txHash),
+    ),
+  );
+  return transactions.filter((tx): tx is RejectedTransaction => tx !== null);
 }

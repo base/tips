@@ -70,7 +70,10 @@ export interface BundleEventData {
   block_hash?: string;
   builder?: string;
   flashblock_index?: number;
+  producer?: string;
   reason?: string;
+  target?: string;
+  originalEvent?: unknown;
 }
 
 export interface BundleEvent {
@@ -97,6 +100,7 @@ export interface BlockData {
   number: bigint;
   timestamp: bigint;
   transactions: BlockTransaction[];
+  eventHistory?: BundleEvent[];
   gasUsed: bigint;
   gasLimit: bigint;
   cachedAt: number;

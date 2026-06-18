@@ -3,8 +3,11 @@ import { describe, test } from "node:test";
 import {
   type AuditTransactionEventRecord,
   bundleHistoryFromAuditEvents,
+  bundleKeysFromAuditEvents,
+  mergeAuditEvents,
   rejectedTransactionFromAuditEvent,
   transactionMetadataFromAuditEvents,
+  transactionHashesFromAuditEvents,
 } from "./audit-events";
 
 const acceptedEvent: AuditTransactionEventRecord = {
@@ -43,18 +46,122 @@ describe("audit event route adapters", () => {
     const history = bundleHistoryFromAuditEvents("0xbundle", [acceptedEvent]);
 
     assert.equal(history?.history.length, 1);
-    assert.equal(history?.history[0]?.event, "Received");
+    assert.equal(history?.history[0]?.event, "SIMULATION_SUCCEEDED");
+    assert.equal(history?.history[0]?.data.producer, "ingress-rpc");
+    assert.deepEqual(history?.history[0]?.data.originalEvent, acceptedEvent);
     assert.equal(
       history?.history[0]?.data.bundle?.meter_bundle_response.results[0]
         ?.txHash,
       "0xabc",
     );
+    assert.equal(history?.history[0]?.data.bundle?.txs[0]?.hash, "0xabc");
+    assert.equal(history?.history[0]?.data.bundle?.txs[0]?.signer, "0xsender");
+    assert.equal(history?.history[0]?.data.bundle?.txs[0]?.to, "0xto");
   });
 
   test("derives transaction metadata from audit join fields", () => {
     const metadata = transactionMetadataFromAuditEvents([acceptedEvent]);
 
     assert.deepEqual(metadata?.bundle_ids, ["bundle-id"]);
+  });
+
+  test("derives related bundle keys for id and hash lookups", () => {
+    assert.deepEqual(bundleKeysFromAuditEvents("bundle-id", [acceptedEvent]), [
+      "bundle-id",
+      "0xbundle",
+    ]);
+  });
+
+  test("deduplicates events fetched through related bundle keys", () => {
+    const merged = mergeAuditEvents([[acceptedEvent], [acceptedEvent]]);
+
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0]?.event_id, "event-1");
+  });
+
+  test("derives transaction hashes from envelope and metering results", () => {
+    const hashes = transactionHashesFromAuditEvents([
+      {
+        ...acceptedEvent,
+        tx_hash: null,
+      },
+    ]);
+
+    assert.deepEqual(hashes, ["0xabc"]);
+  });
+
+  test("keeps payload and block join fields on builder events", () => {
+    const payloadEvent = bundleHistoryFromAuditEvents("0xbundle", [
+      {
+        ...acceptedEvent,
+        event_id: "event-3",
+        event_type: "BUILDER_ACCEPTED",
+        producer: "base-builder",
+        payload_id: "0xpayload",
+        block_number: 123,
+        data: {
+          flashblock_index: 2,
+        },
+      },
+    ]);
+
+    assert.equal(payloadEvent?.history[0]?.data.originalEvent?.payload_id, "0xpayload");
+    assert.equal(payloadEvent?.history[0]?.data.originalEvent?.block_number, 123);
+    assert.equal(
+      payloadEvent?.history[0]?.data.originalEvent?.data.flashblock_index,
+      2,
+    );
+  });
+
+  test("does not decorate audit history with derived display latencies", () => {
+    const history = bundleHistoryFromAuditEvents("0xbundle", [
+      {
+        ...acceptedEvent,
+        event_id: "event-proxy",
+        event_time: "2026-06-02T00:00:00.100Z",
+        event_type: "PROXY_RECEIVED",
+        producer: "base-routing/proxyd",
+      },
+      {
+        ...acceptedEvent,
+        event_id: "event-builder-considered",
+        event_time: "2026-06-02T00:00:00.175Z",
+        event_type: "BUILDER_CONSIDERED",
+        producer: "base-builder",
+      },
+      {
+        ...acceptedEvent,
+        event_id: "event-builder-accepted",
+        event_time: "2026-06-02T00:00:00.225Z",
+        event_type: "BUILDER_ACCEPTED",
+        producer: "base-builder",
+      },
+      {
+        ...acceptedEvent,
+        event_id: "event-flashblock-published",
+        event_time: "2026-06-02T00:00:00.700Z",
+        event_type: "BUILDER_FLASHBLOCK_PUBLISHED",
+        producer: "base-builder",
+      },
+      {
+        ...acceptedEvent,
+        event_id: "event-builder-included",
+        event_time: "2026-06-02T00:00:01.350Z",
+        event_type: "BUILDER_INCLUDED",
+        producer: "base-builder",
+      },
+    ]);
+
+    assert.deepEqual(
+      history?.history.map((event) => event.event),
+      [
+        "PROXY_RECEIVED",
+        "BUILDER_CONSIDERED",
+        "BUILDER_ACCEPTED",
+        "BUILDER_FLASHBLOCK_PUBLISHED",
+        "BUILDER_INCLUDED",
+      ],
+    );
   });
 
   test("adapts rejected audit events to the existing rejected route shape", () => {
