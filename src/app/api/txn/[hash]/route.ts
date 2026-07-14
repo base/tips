@@ -1,16 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
   bundleHistoryFromAuditEvents,
-  getJoinedAuditEventsByBundle,
   getAuditEventsByTransactionHash,
+  getJoinedAuditEventsByBundle,
+  isAuditConfigured,
   mergeAuditEvents,
   transactionMetadataFromAuditEvents,
 } from "@/lib/audit-events";
+import { getBundleHistory, getTransactionMetadataByHash } from "@/lib/s3";
 import type { BundleEvent } from "@/lib/transaction-data";
-import {
-  getBundleHistory,
-  getTransactionMetadataByHash,
-} from "@/lib/s3";
 
 export interface TransactionEvent {
   type: string;
@@ -86,10 +84,14 @@ export async function GET(
 async function getAuditTransactionHistory(
   hash: string,
 ): Promise<TransactionHistoryResponse | null> {
+  if (!isAuditConfigured()) {
+    return null;
+  }
+
   try {
     const events = await getAuditEventsByTransactionHash(hash);
     const metadata = transactionMetadataFromAuditEvents(events);
-    if (!metadata) return null;
+    if (!metadata || metadata.bundle_ids.length === 0) return null;
 
     const bundleId = metadata.bundle_ids[0];
     let history: BundleEvent[] = [];

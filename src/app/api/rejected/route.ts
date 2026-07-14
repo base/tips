@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
 import {
   getAuditRejectedTransactionEvents,
+  isAuditConfigured,
   rejectedTransactionFromAuditEvent,
 } from "@/lib/audit-events";
+import { getRejectedTransaction, listRejectedTransactions } from "@/lib/s3";
 import type { RejectedTransaction } from "@/lib/transaction-data";
-import {
-  getRejectedTransaction,
-  listRejectedTransactions,
-} from "@/lib/s3";
 
 export interface RejectedTransactionsResponse {
   transactions: RejectedTransaction[];
@@ -33,6 +31,10 @@ export async function GET() {
 }
 
 async function getAuditRejectedTransactions(): Promise<RejectedTransaction[]> {
+  if (!isAuditConfigured()) {
+    return [];
+  }
+
   try {
     return (await getAuditRejectedTransactionEvents(100))
       .map(rejectedTransactionFromAuditEvent)

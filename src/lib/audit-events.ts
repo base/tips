@@ -8,8 +8,12 @@ import type {
   TransactionMetadata,
 } from "@/lib/transaction-data";
 
-const AUDIT_RPC_URL =
-  process.env.TIPS_UI_AUDIT_RPC_URL || "http://localhost:8080";
+const AUDIT_RPC_URL = process.env.TIPS_UI_AUDIT_RPC_URL;
+const AUDIT_RPC_TIMEOUT_MS = 3000;
+
+export function isAuditConfigured(): boolean {
+  return Boolean(AUDIT_RPC_URL);
+}
 
 export interface AuditTransactionEventRecord {
   schema_version: string;
@@ -33,9 +37,14 @@ interface JsonRpcResponse<T> {
 }
 
 async function auditRpc<T>(method: string, params: unknown[]): Promise<T> {
+  if (!AUDIT_RPC_URL) {
+    throw new Error("audit RPC URL is not configured");
+  }
+
   const response = await fetch(AUDIT_RPC_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(AUDIT_RPC_TIMEOUT_MS),
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
@@ -182,7 +191,11 @@ function payloadFlashblockContextsFromAuditEvents(
     const payloadId = stringField(event.payload_id);
     const blockNumber = numberField(event.block_number);
     const flashblockIndex = numberField(event.data.flashblock_index);
-    if (payloadId === null || blockNumber === null || flashblockIndex === null) {
+    if (
+      payloadId === null ||
+      blockNumber === null ||
+      flashblockIndex === null
+    ) {
       continue;
     }
 

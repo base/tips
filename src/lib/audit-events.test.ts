@@ -6,8 +6,8 @@ import {
   bundleKeysFromAuditEvents,
   mergeAuditEvents,
   rejectedTransactionFromAuditEvent,
-  transactionMetadataFromAuditEvents,
   transactionHashesFromAuditEvents,
+  transactionMetadataFromAuditEvents,
 } from "./audit-events";
 
 const acceptedEvent: AuditTransactionEventRecord = {
@@ -105,12 +105,12 @@ describe("audit event route adapters", () => {
       },
     ]);
 
-    assert.equal(payloadEvent?.history[0]?.data.originalEvent?.payload_id, "0xpayload");
-    assert.equal(payloadEvent?.history[0]?.data.originalEvent?.block_number, 123);
-    assert.equal(
-      payloadEvent?.history[0]?.data.originalEvent?.data.flashblock_index,
-      2,
-    );
+    const originalEvent = payloadEvent?.history[0]?.data.originalEvent as
+      | AuditTransactionEventRecord
+      | undefined;
+    assert.equal(originalEvent?.payload_id, "0xpayload");
+    assert.equal(originalEvent?.block_number, 123);
+    assert.equal(originalEvent?.data.flashblock_index, 2);
   });
 
   test("does not decorate audit history with derived display latencies", () => {

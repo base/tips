@@ -5,11 +5,20 @@ import {
   bundleHistoryFromAuditEvents,
   getAuditEventsByBlockNumber,
   getAuditEventsByTransactionHash,
+  isAuditConfigured,
   meterBundleResponseFromAuditEvent,
   transactionMetadataFromAuditEvents,
 } from "@/lib/audit-events";
-import type { BlockData, BlockTransaction } from "@/lib/transaction-data";
-import { getBlockFromCache } from "@/lib/s3";
+import {
+  getBlockFromCache,
+  getBundleHistory,
+  getTransactionMetadataByHash,
+} from "@/lib/s3";
+import type {
+  BlockData,
+  BlockTransaction,
+  BundleEvent,
+} from "@/lib/transaction-data";
 
 const BLOCK_EVENT_TYPES = new Set([
   "BUILDER_FLASHBLOCK_STARTED",
@@ -87,24 +96,89 @@ async function fetchBlockFromRpcByNumber(
   }
 }
 
+async function enrichTransactionFromS3(txHash: string): Promise<{
+  bundleId: string | null;
+  meterBundleResponse: Record<string, unknown> | null;
+}> {
+  const metadata = await getTransactionMetadataByHash(txHash);
+  if (!metadata || metadata.bundle_ids.length === 0) {
+    return { bundleId: null, meterBundleResponse: null };
+  }
+
+  const bundleId = metadata.bundle_ids[0];
+  const bundleHistory = await getBundleHistory(bundleId);
+  if (!bundleHistory) {
+    return { bundleId, meterBundleResponse: null };
+  }
+
+  const receivedEvent = bundleHistory.history.find(
+    (event) => event.event === "Received",
+  );
+  if (!receivedEvent?.data?.bundle?.meter_bundle_response) {
+    return { bundleId, meterBundleResponse: null };
+  }
+
+  return {
+    bundleId,
+    meterBundleResponse: receivedEvent.data.bundle
+      .meter_bundle_response as unknown as Record<string, unknown>,
+  };
+}
+
 async function enrichTransactionWithBundleData(txHash: string): Promise<{
   bundleId: string | null;
   meterBundleResponse: Record<string, unknown> | null;
 }> {
-  const events = await getAuditEventsByTransactionHash(txHash);
-  const metadata = transactionMetadataFromAuditEvents(events);
-  const accepted = events.find(
-    (event) => event.event_type === "SIMULATION_SUCCEEDED",
-  );
-  return {
-    bundleId: metadata?.bundle_ids[0] ?? null,
-    meterBundleResponse: accepted
-      ? (meterBundleResponseFromAuditEvent(accepted) as unknown as Record<
-          string,
-          unknown
-        >)
-      : null,
-  };
+  if (!isAuditConfigured()) {
+    return enrichTransactionFromS3(txHash);
+  }
+
+  try {
+    const events = await getAuditEventsByTransactionHash(txHash);
+    const metadata = transactionMetadataFromAuditEvents(events);
+    const bundleId = metadata?.bundle_ids[0] ?? null;
+    if (bundleId !== null) {
+      const accepted = events.find(
+        (event) => event.event_type === "SIMULATION_SUCCEEDED",
+      );
+      return {
+        bundleId,
+        meterBundleResponse: accepted
+          ? (meterBundleResponseFromAuditEvent(accepted) as unknown as Record<
+              string,
+              unknown
+            >)
+          : null,
+      };
+    }
+  } catch {
+    // Audit is an optional read path; retain the S3-backed behavior on errors.
+  }
+
+  return enrichTransactionFromS3(txHash);
+}
+
+async function getBlockEventHistory(
+  hash: Hash,
+  number: bigint,
+): Promise<BundleEvent[]> {
+  if (!isAuditConfigured()) {
+    return [];
+  }
+
+  try {
+    return (
+      bundleHistoryFromAuditEvents(
+        hash,
+        (await getAuditEventsByBlockNumber(Number(number))).filter((event) =>
+          BLOCK_EVENT_TYPES.has(event.event_type),
+        ),
+      )?.history ?? []
+    );
+  } catch (error) {
+    console.error("Failed to fetch block event history from audit RPC:", error);
+    return [];
+  }
 }
 
 async function buildAndCacheBlockData(
@@ -132,13 +206,7 @@ async function buildAndCacheBlockData(
     number,
     timestamp: rpcBlock.timestamp,
     transactions,
-    eventHistory:
-      bundleHistoryFromAuditEvents(
-        hash,
-        (await getAuditEventsByBlockNumber(Number(number))).filter((event) =>
-          BLOCK_EVENT_TYPES.has(event.event_type),
-        ),
-      )?.history ?? [],
+    eventHistory: await getBlockEventHistory(hash, number),
     gasUsed: rpcBlock.gasUsed,
     gasLimit: rpcBlock.gasLimit,
     cachedAt: Date.now(),

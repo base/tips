@@ -4,9 +4,10 @@ import { mainnet } from "viem/chains";
 import {
   bundleHistoryFromAuditEvents,
   getJoinedAuditEventsByBundle,
+  isAuditConfigured,
 } from "@/lib/audit-events";
-import type { BundleEvent, BundleTransaction } from "@/lib/transaction-data";
 import { getBundleHistory } from "@/lib/s3";
+import type { BundleEvent, BundleTransaction } from "@/lib/transaction-data";
 
 const RPC_URL = process.env.TIPS_UI_RPC_URL || "http://localhost:8545";
 
@@ -21,11 +22,15 @@ export interface BundleHistoryResponse {
 }
 
 function bigintToHex(value: bigint | null | undefined): string {
-  return value === null || value === undefined ? "0x0" : `0x${value.toString(16)}`;
+  return value === null || value === undefined
+    ? "0x0"
+    : `0x${value.toString(16)}`;
 }
 
 function numberToHex(value: number | null | undefined): string {
-  return value === null || value === undefined ? "0x0" : `0x${value.toString(16)}`;
+  return value === null || value === undefined
+    ? "0x0"
+    : `0x${value.toString(16)}`;
 }
 
 async function enrichBundleTransactionsFromRpc(
@@ -33,8 +38,9 @@ async function enrichBundleTransactionsFromRpc(
 ): Promise<BundleEvent[]> {
   const hashes = Array.from(
     new Set(
-      history.flatMap((event) =>
-        event.data.bundle?.txs.map((tx) => tx.hash).filter(Boolean) ?? [],
+      history.flatMap(
+        (event) =>
+          event.data.bundle?.txs.map((tx) => tx.hash).filter(Boolean) ?? [],
       ),
     ),
   );
@@ -76,7 +82,9 @@ async function enrichBundleTransactionsFromRpc(
         ...event.data,
         bundle: {
           ...event.data.bundle,
-          txs: event.data.bundle.txs.map((tx) => transactions.get(tx.hash) ?? tx),
+          txs: event.data.bundle.txs.map(
+            (tx) => transactions.get(tx.hash) ?? tx,
+          ),
         },
       },
     };
@@ -116,6 +124,10 @@ export async function GET(
 }
 
 async function getAuditBundleHistory(hash: string) {
+  if (!isAuditConfigured()) {
+    return getBundleHistory(hash);
+  }
+
   try {
     const events = await getJoinedAuditEventsByBundle(hash);
     return bundleHistoryFromAuditEvents(hash, events) ?? getBundleHistory(hash);

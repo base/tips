@@ -4,15 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import type { BundleEvent } from "@/lib/transaction-data";
 
-function EventChip({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function EventChip({ children }: { children: React.ReactNode }) {
   return (
-    <span
-      className="inline-flex items-center rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600"
-    >
+    <span className="inline-flex items-center rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600">
       {children}
     </span>
   );

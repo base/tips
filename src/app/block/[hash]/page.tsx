@@ -7,11 +7,26 @@ import type { BlockData, BlockTransaction } from "@/lib/transaction-data";
 
 const BLOCK_EXPLORER_URL = process.env.NEXT_PUBLIC_BLOCK_EXPLORER_URL;
 
+interface SerializedMetering {
+  transaction?: {
+    executionTimeUs?: number;
+    gasUsed?: number;
+  } | null;
+  bundle?: {
+    stateRootTimeUs?: number;
+  } | null;
+}
+
 // The API serializes metering as { transaction, bundle } from the raw
-// meterBundleResponse.  The page receives this shape via JSON.
-// biome-ignore lint/suspicious/noExplicitAny: opaque metering JSON
-function metering(tx: BlockTransaction): any {
-  return (tx as any).metering;
+// meterBundleResponse. The page receives this shape via JSON.
+function metering(tx: BlockTransaction): SerializedMetering | null {
+  return (
+    (
+      tx as BlockTransaction & {
+        metering?: SerializedMetering | null;
+      }
+    ).metering ?? null
+  );
 }
 
 function executionTimeUs(tx: BlockTransaction): number | null {
