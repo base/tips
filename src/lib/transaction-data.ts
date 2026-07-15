@@ -87,9 +87,17 @@ export interface BundleHistory {
 
 export interface BlockTransaction {
   hash: string;
+  blockHash: string;
+  blockNumber: bigint;
+  blockTimestamp: bigint;
   from: string;
   to: string | null;
+  input: string;
+  value: bigint;
   gasLimit: bigint;
+  gasUsed: bigint | null;
+  effectiveGasPrice: bigint | null;
+  transactionFee: bigint | null;
   bundleId: string | null;
   index: number;
   meterBundleResponse: Record<string, unknown> | null;
@@ -103,6 +111,7 @@ export interface BlockData {
   eventHistory?: BundleEvent[];
   gasUsed: bigint;
   gasLimit: bigint;
+  baseFeePerGas: bigint | null;
   cachedAt: number;
 }
 

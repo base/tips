@@ -9,6 +9,8 @@ import {
   meterBundleResponseFromAuditEvent,
   transactionMetadataFromAuditEvents,
 } from "@/lib/audit-events";
+import { calculateTransactionFee } from "@/lib/explorer-format";
+import { getTransactionReceiptSummaries } from "@/lib/receipts";
 import {
   getBlockFromCache,
   getBundleHistory,
@@ -34,6 +36,7 @@ function serializeBlockData(block: BlockData) {
     timestamp: block.timestamp.toString(),
     gasUsed: block.gasUsed.toString(),
     gasLimit: block.gasLimit.toString(),
+    baseFeePerGas: block.baseFeePerGas?.toString() ?? null,
     transactions: block.transactions.map((tx) => {
       let metering: { transaction: unknown; bundle: unknown } | null = null;
       if (tx.meterBundleResponse) {
@@ -43,9 +46,17 @@ function serializeBlockData(block: BlockData) {
       }
       return {
         hash: tx.hash,
+        blockHash: tx.blockHash,
+        blockNumber: tx.blockNumber.toString(),
+        blockTimestamp: tx.blockTimestamp.toString(),
         from: tx.from,
         to: tx.to,
+        input: tx.input,
+        value: tx.value.toString(),
         gasLimit: tx.gasLimit.toString(),
+        gasUsed: tx.gasUsed?.toString() ?? null,
+        effectiveGasPrice: tx.effectiveGasPrice?.toString() ?? null,
+        transactionFee: tx.transactionFee?.toString() ?? null,
         bundleId: tx.bundleId,
         index: tx.index,
         metering,
@@ -186,14 +197,30 @@ async function buildAndCacheBlockData(
   hash: Hash,
   number: bigint,
 ): Promise<BlockData> {
+  const receiptByHash = await getTransactionReceiptSummaries(
+    rpcBlock.transactions.map((tx) => tx.hash),
+  );
   const transactions: BlockTransaction[] = await Promise.all(
     rpcBlock.transactions.map(async (tx, index) => {
       const enriched = await enrichTransactionWithBundleData(tx.hash);
+      const receipt = receiptByHash.get(tx.hash);
+      const effectiveGasPrice = receipt?.effectiveGasPrice ?? null;
       return {
         hash: tx.hash,
+        blockHash: hash,
+        blockNumber: number,
+        blockTimestamp: rpcBlock.timestamp,
         from: tx.from,
         to: tx.to,
+        input: tx.input,
+        value: tx.value,
         gasLimit: tx.gas,
+        gasUsed: receipt?.gasUsed ?? null,
+        effectiveGasPrice,
+        transactionFee: calculateTransactionFee(
+          receipt?.gasUsed ?? null,
+          effectiveGasPrice,
+        ),
         bundleId: enriched.bundleId,
         index,
         meterBundleResponse: enriched.meterBundleResponse,
@@ -209,6 +236,7 @@ async function buildAndCacheBlockData(
     eventHistory: await getBlockEventHistory(hash, number),
     gasUsed: rpcBlock.gasUsed,
     gasLimit: rpcBlock.gasLimit,
+    baseFeePerGas: rpcBlock.baseFeePerGas ?? null,
     cachedAt: Date.now(),
   };
 

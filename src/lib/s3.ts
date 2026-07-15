@@ -123,10 +123,31 @@ export async function getBlockFromCache(
       timestamp: BigInt(parsed.timestamp),
       gasUsed: BigInt(parsed.gasUsed),
       gasLimit: BigInt(parsed.gasLimit),
+      baseFeePerGas:
+        parsed.baseFeePerGas === null || parsed.baseFeePerGas === undefined
+          ? null
+          : BigInt(parsed.baseFeePerGas),
       transactions: parsed.transactions.map(
         (tx: { gasLimit?: string; [key: string]: unknown }) => ({
           ...tx,
+          blockHash: String(tx.blockHash ?? parsed.hash ?? blockHash),
+          blockNumber: BigInt(tx.blockNumber ?? parsed.number),
+          blockTimestamp: BigInt(tx.blockTimestamp ?? parsed.timestamp),
+          input: String(tx.input ?? "0x"),
+          value: BigInt(String(tx.value ?? "0")),
           gasLimit: BigInt(tx.gasLimit ?? "0"),
+          gasUsed:
+            tx.gasUsed === null || tx.gasUsed === undefined
+              ? null
+              : BigInt(tx.gasUsed as string),
+          effectiveGasPrice:
+            tx.effectiveGasPrice === null || tx.effectiveGasPrice === undefined
+              ? null
+              : BigInt(tx.effectiveGasPrice as string),
+          transactionFee:
+            tx.transactionFee === null || tx.transactionFee === undefined
+              ? null
+              : BigInt(tx.transactionFee as string),
           meterBundleResponse: tx.meterBundleResponse ?? null,
         }),
       ),
