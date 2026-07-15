@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { BundleHistoryResponse } from "@/app/api/bundle/[hash]/route";
 import { EventHistoryRow } from "@/app/event-history-row";
@@ -39,6 +40,38 @@ function formatGasPrice(hex: string | undefined): string {
   if (!hex) return "—";
   const value = BigInt(hex);
   return `${formatBigInt(value, 2, WEI_PER_GWEI)} Gwei`;
+}
+
+function formatHexInteger(hex: string | undefined): string {
+  if (!hex) return "—";
+  try {
+    return BigInt(hex).toLocaleString();
+  } catch {
+    return "—";
+  }
+}
+
+function formatTransactionType(type: string): string {
+  const names: Record<string, string> = {
+    "0x0": "Legacy",
+    "0x1": "EIP-2930",
+    "0x2": "EIP-1559",
+    "0x3": "EIP-4844",
+    "0x4": "EIP-7702",
+  };
+  const normalized = type.toLowerCase();
+  const knownName = names[normalized];
+  if (knownName) return knownName;
+
+  if (normalized.startsWith("0x")) {
+    try {
+      return `Type ${BigInt(normalized).toString(10)}`;
+    } catch {
+      return "Unknown";
+    }
+  }
+
+  return type;
 }
 
 function ExplorerLink({
@@ -173,7 +206,7 @@ function TransactionDetails({
         <div className="flex items-center gap-4">
           <div className="text-right">
             <div className="text-sm font-semibold text-gray-900">
-              {parseInt(tx.gas, 16).toLocaleString()} gas
+              {formatHexInteger(tx.gas)} gas
             </div>
             <div className="text-xs text-gray-500">
               {formatHexValue(tx.value)}
@@ -205,12 +238,14 @@ function TransactionDetails({
                   <td className="text-gray-500 py-2 w-20">Hash</td>
                   <td className="py-2 text-right">
                     <span className="inline-flex items-center gap-1">
-                      <ExplorerLink
-                        type="tx"
-                        value={tx.hash}
-                        className="font-mono text-blue-600"
+                      <Link
+                        href={`/txn/${tx.hash}`}
+                        className="font-mono text-blue-600 hover:underline"
                       >
                         {tx.hash}
+                      </Link>
+                      <ExplorerLink type="tx" value={tx.hash}>
+                        ↗
                       </ExplorerLink>
                       <CopyButton text={tx.hash} />
                     </span>
@@ -259,7 +294,7 @@ function TransactionDetails({
             <div>
               <span className="text-gray-500">Nonce</span>
               <span className="ml-2 font-medium text-gray-900">
-                {parseInt(tx.nonce, 16)}
+                {formatHexInteger(tx.nonce)}
               </span>
             </div>
             <div>
@@ -277,7 +312,7 @@ function TransactionDetails({
             <div>
               <span className="text-gray-500">Type</span>
               <span className="ml-2 font-medium text-gray-900">
-                {tx.type === "0x2" ? "EIP-1559" : tx.type}
+                {formatTransactionType(tx.type)}
               </span>
             </div>
           </div>
@@ -411,6 +446,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 export default function BundlePage({ params }: PageProps) {
+  const router = useRouter();
   const [hash, setHash] = useState<string>("");
   const [data, setData] = useState<BundleHistoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -450,6 +486,19 @@ export default function BundlePage({ params }: PageProps) {
     return () => clearInterval(interval);
   }, [hash]);
 
+  const latestBundle = data?.history
+    .filter((e) => e.data?.bundle)
+    .map((e) => e.data.bundle)
+    .pop();
+  const singleTransactionHash =
+    latestBundle?.txs.length === 1 ? (latestBundle.txs[0]?.hash ?? null) : null;
+
+  useEffect(() => {
+    if (singleTransactionHash) {
+      router.replace(`/txn/${singleTransactionHash}`);
+    }
+  }, [router, singleTransactionHash]);
+
   if (!hash || (loading && !data)) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -461,10 +510,16 @@ export default function BundlePage({ params }: PageProps) {
     );
   }
 
-  const latestBundle = data?.history
-    .filter((e) => e.data?.bundle)
-    .map((e) => e.data.bundle)
-    .pop();
+  if (singleTransactionHash) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+        <div className="flex items-center gap-3 text-gray-600">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+          Opening transaction...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
