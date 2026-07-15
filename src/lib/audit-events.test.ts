@@ -6,7 +6,9 @@ import {
   bundleKeysFromAuditEvents,
   mergeAuditEvents,
   rejectedTransactionFromAuditEvent,
+  transactionBundleKeysFromAuditEvents,
   transactionHashesFromAuditEvents,
+  transactionHistoryFromAuditEvents,
   transactionMetadataFromAuditEvents,
 } from "./audit-events";
 
@@ -63,6 +65,34 @@ describe("audit event route adapters", () => {
     const metadata = transactionMetadataFromAuditEvents([acceptedEvent]);
 
     assert.deepEqual(metadata?.bundle_ids, ["bundle-id"]);
+  });
+
+  test("keeps transaction-only events when no bundle key is present", () => {
+    const proxyEvent: AuditTransactionEventRecord = {
+      ...acceptedEvent,
+      event_id: "proxy-event",
+      event_type: "PROXY_RECEIVED",
+      producer: "base-routing/proxyd",
+      data: {
+        rpc_method: "eth_sendRawTransaction",
+      },
+    };
+
+    assert.deepEqual(transactionBundleKeysFromAuditEvents([proxyEvent]), {
+      ids: [],
+      hashes: [],
+      all: [],
+    });
+    assert.deepEqual(transactionMetadataFromAuditEvents([proxyEvent]), {
+      bundle_ids: [],
+      sender: "",
+      nonce: "",
+    });
+
+    const history = transactionHistoryFromAuditEvents("0xabc", [proxyEvent]);
+    assert.equal(history.length, 1);
+    assert.equal(history[0]?.event, "PROXY_RECEIVED");
+    assert.equal(history[0]?.data.originalEvent, proxyEvent);
   });
 
   test("derives related bundle keys for id and hash lookups", () => {

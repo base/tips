@@ -10,6 +10,7 @@ import type {
 
 const AUDIT_RPC_URL = process.env.TIPS_UI_AUDIT_RPC_URL;
 const AUDIT_RPC_TIMEOUT_MS = 3000;
+export const DEFAULT_AUDIT_EVENT_QUERY_LIMIT = 2000;
 
 export function isAuditConfigured(): boolean {
   return Boolean(AUDIT_RPC_URL);
@@ -69,14 +70,14 @@ async function auditRpc<T>(method: string, params: unknown[]): Promise<T> {
 
 export async function getAuditEventsByTransactionHash(
   hash: string,
-  limit = 500,
+  limit = DEFAULT_AUDIT_EVENT_QUERY_LIMIT,
 ): Promise<AuditTransactionEventRecord[]> {
   return auditRpc("base_getTransactionEventsByHash", [hash, limit]);
 }
 
 export async function getAuditEventsByBlockNumber(
   blockNumber: number,
-  limit = 500,
+  limit = DEFAULT_AUDIT_EVENT_QUERY_LIMIT,
 ): Promise<AuditTransactionEventRecord[]> {
   return auditRpc("base_getTransactionEventsByBlockNumber", [
     blockNumber,
@@ -86,14 +87,14 @@ export async function getAuditEventsByBlockNumber(
 
 export async function getAuditEventsByBlockHash(
   blockHash: string,
-  limit = 500,
+  limit = DEFAULT_AUDIT_EVENT_QUERY_LIMIT,
 ): Promise<AuditTransactionEventRecord[]> {
   return auditRpc("base_getTransactionEventsByBlockHash", [blockHash, limit]);
 }
 
 export async function getAuditEventsByBundle(
   bundleKey: string,
-  limit = 500,
+  limit = DEFAULT_AUDIT_EVENT_QUERY_LIMIT,
 ): Promise<AuditTransactionEventRecord[]> {
   return auditRpc("base_getTransactionEventsByBundle", [bundleKey, limit]);
 }
@@ -109,26 +110,43 @@ export function transactionMetadataFromAuditEvents(
 ): TransactionMetadata | null {
   if (events.length === 0) return null;
 
-  const bundleIds = Array.from(
-    new Set(
-      events
-        .map((event) => stringField(event.data.bundle_id))
-        .filter((value): value is string => value !== null),
-    ),
-  );
-  const bundleHashes = Array.from(
-    new Set(
-      events
-        .map((event) => stringField(event.data.bundle_hash))
-        .filter((value): value is string => value !== null),
-    ),
-  );
+  const bundleKeys = transactionBundleKeysFromAuditEvents(events);
 
   return {
-    bundle_ids: bundleIds.length > 0 ? bundleIds : bundleHashes,
+    bundle_ids: bundleKeys.ids.length > 0 ? bundleKeys.ids : bundleKeys.hashes,
     sender: "",
     nonce: "",
   };
+}
+
+export interface TransactionBundleKeys {
+  ids: string[];
+  hashes: string[];
+  all: string[];
+}
+
+export function transactionBundleKeysFromAuditEvents(
+  events: AuditTransactionEventRecord[],
+): TransactionBundleKeys {
+  const ids = uniqueStrings(
+    events.map((event) => stringField(event.data.bundle_id)),
+  );
+  const hashes = uniqueStrings(
+    events.map((event) => stringField(event.data.bundle_hash)),
+  );
+
+  return {
+    ids,
+    hashes,
+    all: uniqueStrings([...ids, ...hashes]),
+  };
+}
+
+export function transactionHistoryFromAuditEvents(
+  txHash: string,
+  events: AuditTransactionEventRecord[],
+): BundleEvent[] {
+  return bundleHistoryFromAuditEvents(txHash, events)?.history ?? [];
 }
 
 export function bundleHistoryFromAuditEvents(
@@ -217,8 +235,11 @@ async function getPayloadContextEvents(
   const blockNumbers = Array.from(
     new Set(contexts.map((context) => context.blockNumber)),
   );
-  const blockEventGroups = await Promise.all(
+  const blockEventResults = await Promise.allSettled(
     blockNumbers.map((blockNumber) => getAuditEventsByBlockNumber(blockNumber)),
+  );
+  const blockEventGroups = blockEventResults.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : [],
   );
 
   return blockEventGroups.flat().filter((event) => {
@@ -249,21 +270,28 @@ async function getPayloadContextEvents(
 
 export async function getJoinedAuditEventsByBundle(
   bundleKey: string,
+  limit = DEFAULT_AUDIT_EVENT_QUERY_LIMIT,
 ): Promise<AuditTransactionEventRecord[]> {
-  const initialEvents = await getAuditEventsByBundle(bundleKey);
+  const initialEvents = await getAuditEventsByBundle(bundleKey, limit);
   const bundleKeys = bundleKeysFromAuditEvents(bundleKey, initialEvents);
-  const relatedBundleEventGroups = await Promise.all(
+  const relatedBundleEventResults = await Promise.allSettled(
     bundleKeys
       .filter((key) => key !== bundleKey)
-      .map((key) => getAuditEventsByBundle(key)),
+      .map((key) => getAuditEventsByBundle(key, limit)),
+  );
+  const relatedBundleEventGroups = relatedBundleEventResults.flatMap(
+    (result) => (result.status === "fulfilled" ? [result.value] : []),
   );
   const bundleEvents = mergeAuditEvents([
     initialEvents,
     ...relatedBundleEventGroups,
   ]);
   const txHashes = transactionHashesFromAuditEvents(bundleEvents);
-  const txEventGroups = await Promise.all(
-    txHashes.map((txHash) => getAuditEventsByTransactionHash(txHash)),
+  const txEventResults = await Promise.allSettled(
+    txHashes.map((txHash) => getAuditEventsByTransactionHash(txHash, limit)),
+  );
+  const txEventGroups = txEventResults.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : [],
   );
   const txEvents = mergeAuditEvents(txEventGroups);
   const payloadContextEvents = await getPayloadContextEvents(txEvents);
@@ -449,6 +477,12 @@ function rejectionReasonFromData(
 
 function stringField(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function uniqueStrings(values: Array<string | null>): string[] {
+  return Array.from(
+    new Set(values.filter((value): value is string => value !== null)),
+  );
 }
 
 function numberField(value: unknown): number | null {
