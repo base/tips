@@ -1,38 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
-  type BundleEvent,
-  getBundleHistory,
-  getTransactionMetadataByHash,
-} from "@/lib/s3";
+  InvalidTransactionHashError,
+  lookupTransaction,
+  type TransactionLookupResponse,
+} from "@/lib/transaction-lookup";
 
-export interface TransactionEvent {
-  type: string;
-  data: {
-    bundle_id?: string;
-    transactions?: Array<{
-      id: {
-        sender: string;
-        nonce: string;
-        hash: string;
-      };
-      data: string;
-    }>;
-    transaction_ids?: Array<{
-      sender: string;
-      nonce: string;
-      hash: string;
-    }>;
-    block_number?: number;
-    flashblock_index?: number;
-    block_hash?: string;
-  };
-}
-
-export interface TransactionHistoryResponse {
-  hash: string;
-  bundle_ids: string[];
-  history: BundleEvent[];
-}
+export type TransactionHistoryResponse = TransactionLookupResponse;
 
 export async function GET(
   _request: NextRequest,
@@ -40,30 +13,28 @@ export async function GET(
 ) {
   try {
     const { hash } = await params;
-
-    const metadata = await getTransactionMetadataByHash(hash);
-
-    if (!metadata) {
+    const lookup = await lookupTransaction(hash);
+    if (!lookup.found) {
       return NextResponse.json(
-        { error: "Transaction not found" },
-        { status: 404 },
+        {
+          error: lookup.unavailable
+            ? "Transaction lookup unavailable"
+            : "Transaction not found",
+          coverage: lookup.response.coverage,
+        },
+        { status: lookup.unavailable ? 503 : 404 },
       );
     }
 
-    // TODO: Can be in multiple bundles
-    const bundle = await getBundleHistory(metadata.bundle_ids[0]);
-    if (!bundle) {
-      return NextResponse.json({ error: "Bundle not found" }, { status: 404 });
+    return NextResponse.json(lookup.response);
+  } catch (error) {
+    if (error instanceof InvalidTransactionHashError) {
+      return NextResponse.json(
+        { error: "Invalid transaction hash" },
+        { status: 400 },
+      );
     }
 
-    const response: TransactionHistoryResponse = {
-      hash,
-      bundle_ids: metadata.bundle_ids,
-      history: bundle.history,
-    };
-
-    return NextResponse.json(response);
-  } catch (error) {
     console.error("Error fetching transaction data:", error);
     return NextResponse.json(
       { error: "Internal server error" },

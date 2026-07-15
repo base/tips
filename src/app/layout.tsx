@@ -13,8 +13,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TIPS",
-  description: "A beautiful UI for interacting with TIPS",
+  title: {
+    default: "TIPS | Base transaction observability",
+    template: "%s | TIPS",
+  },
+  description:
+    "Explore Base transaction events, blocks, bundles, and on-chain inclusion.",
 };
 
 export default function RootLayout({

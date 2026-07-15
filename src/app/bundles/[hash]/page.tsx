@@ -1,9 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { BundleHistoryResponse } from "@/app/api/bundle/[hash]/route";
-import type { BundleTransaction, MeterBundleResponse } from "@/lib/s3";
+import { EventHistoryRow } from "@/app/event-history-row";
+import type {
+  BundleTransaction,
+  MeterBundleResponse,
+} from "@/lib/transaction-data";
 
 const WEI_PER_GWEI = 10n ** 9n;
 const WEI_PER_ETH = 10n ** 18n;
@@ -35,6 +40,38 @@ function formatGasPrice(hex: string | undefined): string {
   if (!hex) return "—";
   const value = BigInt(hex);
   return `${formatBigInt(value, 2, WEI_PER_GWEI)} Gwei`;
+}
+
+function formatHexInteger(hex: string | undefined): string {
+  if (!hex) return "—";
+  try {
+    return BigInt(hex).toLocaleString();
+  } catch {
+    return "—";
+  }
+}
+
+function formatTransactionType(type: string): string {
+  const names: Record<string, string> = {
+    "0x0": "Legacy",
+    "0x1": "EIP-2930",
+    "0x2": "EIP-1559",
+    "0x3": "EIP-4844",
+    "0x4": "EIP-7702",
+  };
+  const normalized = type.toLowerCase();
+  const knownName = names[normalized];
+  if (knownName) return knownName;
+
+  if (normalized.startsWith("0x")) {
+    try {
+      return `Type ${BigInt(normalized).toString(10)}`;
+    } catch {
+      return "Unknown";
+    }
+  }
+
+  return type;
 }
 
 function ExplorerLink({
@@ -116,29 +153,6 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function Badge({
-  children,
-  variant = "default",
-}: {
-  children: React.ReactNode;
-  variant?: "default" | "success" | "warning" | "error";
-}) {
-  const variants = {
-    default: "bg-blue-50 text-blue-700 ring-blue-600/20",
-    success: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
-    warning: "bg-amber-50 text-amber-700 ring-amber-600/20",
-    error: "bg-red-50 text-red-700 ring-red-600/20",
-  };
-
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${variants[variant]}`}
-    >
-      {children}
-    </span>
-  );
-}
-
 function Card({
   children,
   className = "",
@@ -192,7 +206,7 @@ function TransactionDetails({
         <div className="flex items-center gap-4">
           <div className="text-right">
             <div className="text-sm font-semibold text-gray-900">
-              {parseInt(tx.gas, 16).toLocaleString()} gas
+              {formatHexInteger(tx.gas)} gas
             </div>
             <div className="text-xs text-gray-500">
               {formatHexValue(tx.value)}
@@ -224,12 +238,14 @@ function TransactionDetails({
                   <td className="text-gray-500 py-2 w-20">Hash</td>
                   <td className="py-2 text-right">
                     <span className="inline-flex items-center gap-1">
-                      <ExplorerLink
-                        type="tx"
-                        value={tx.hash}
-                        className="font-mono text-blue-600"
+                      <Link
+                        href={`/txn/${tx.hash}`}
+                        className="font-mono text-blue-600 hover:underline"
                       >
                         {tx.hash}
+                      </Link>
+                      <ExplorerLink type="tx" value={tx.hash}>
+                        ↗
                       </ExplorerLink>
                       <CopyButton text={tx.hash} />
                     </span>
@@ -278,7 +294,7 @@ function TransactionDetails({
             <div>
               <span className="text-gray-500">Nonce</span>
               <span className="ml-2 font-medium text-gray-900">
-                {parseInt(tx.nonce, 16)}
+                {formatHexInteger(tx.nonce)}
               </span>
             </div>
             <div>
@@ -296,7 +312,7 @@ function TransactionDetails({
             <div>
               <span className="text-gray-500">Type</span>
               <span className="ml-2 font-medium text-gray-900">
-                {tx.type === "0x2" ? "EIP-1559" : tx.type}
+                {formatTransactionType(tx.type)}
               </span>
             </div>
           </div>
@@ -405,70 +421,19 @@ function SimulationCard({ meter }: { meter: MeterBundleResponse }) {
   );
 }
 
-function TimelineEventDetails({
-  event,
-}: {
-  event: BundleHistoryResponse["history"][0];
-}) {
-  if (event.event === "BlockIncluded" && event.data?.block_hash) {
-    return (
-      <div className="flex items-center gap-2">
-        <Badge variant="success">{event.event}</Badge>
-        <Link
-          href={`/block/${event.data.block_hash}`}
-          className="text-xs font-mono text-blue-600 hover:underline"
-        >
-          Block #{event.data.block_number}
-        </Link>
-      </div>
-    );
-  }
-
-  if (event.event === "BuilderIncluded" && event.data?.builder) {
-    return (
-      <div className="flex items-center gap-2">
-        <Badge>{event.event}</Badge>
-        <span className="text-xs text-gray-500">
-          {event.data.builder} (flashblock #{event.data.flashblock_index})
-        </span>
-      </div>
-    );
-  }
-
-  if (event.event === "Dropped" && event.data?.reason) {
-    return (
-      <div className="flex items-center gap-2">
-        <Badge variant="error">{event.event}</Badge>
-        <span className="text-xs text-gray-500">{event.data.reason}</span>
-      </div>
-    );
-  }
-
-  return <Badge>{event.event}</Badge>;
-}
-
 function Timeline({ events }: { events: BundleHistoryResponse["history"] }) {
   if (events.length === 0) return null;
 
   return (
-    <div className="divide-y divide-gray-100">
+    <div>
       {events.map((event, index) => (
-        <div
+        <EventHistoryRow
           key={`${event.data?.key}-${index}`}
-          className="flex items-center gap-4 py-3 first:pt-0 last:pb-0"
-        >
-          <div className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-100 shrink-0">
-            <div className="w-2 h-2 rounded-full bg-blue-600" />
-          </div>
-          <div className="flex-1 flex items-center justify-between gap-4">
-            <TimelineEventDetails event={event} />
-            <time className="text-sm text-gray-500 tabular-nums">
-              {event.data?.timestamp
-                ? new Date(event.data.timestamp).toLocaleString()
-                : "—"}
-            </time>
-          </div>
-        </div>
+          event={event}
+          isLast={index === events.length - 1}
+          startTimestamp={events[0]?.data.timestamp ?? event.data.timestamp}
+          highlightIncluded
+        />
       ))}
     </div>
   );
@@ -481,6 +446,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 export default function BundlePage({ params }: PageProps) {
+  const router = useRouter();
   const [hash, setHash] = useState<string>("");
   const [data, setData] = useState<BundleHistoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -520,6 +486,19 @@ export default function BundlePage({ params }: PageProps) {
     return () => clearInterval(interval);
   }, [hash]);
 
+  const latestBundle = data?.history
+    .filter((e) => e.data?.bundle)
+    .map((e) => e.data.bundle)
+    .pop();
+  const singleTransactionHash =
+    latestBundle?.txs.length === 1 ? (latestBundle.txs[0]?.hash ?? null) : null;
+
+  useEffect(() => {
+    if (singleTransactionHash) {
+      router.replace(`/txn/${singleTransactionHash}`);
+    }
+  }, [router, singleTransactionHash]);
+
   if (!hash || (loading && !data)) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -531,10 +510,16 @@ export default function BundlePage({ params }: PageProps) {
     );
   }
 
-  const latestBundle = data?.history
-    .filter((e) => e.data?.bundle)
-    .map((e) => e.data.bundle)
-    .pop();
+  if (singleTransactionHash) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+        <div className="flex items-center gap-3 text-gray-600">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+          Opening transaction...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
