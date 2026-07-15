@@ -3,6 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { EventHistoryRow } from "@/app/event-history-row";
+import {
+  TransactionTable,
+  type TransactionTableItem,
+} from "@/components/explorer-tables";
+import { formatGwei, formatInteger } from "@/lib/explorer-format";
 import type { BlockData, BlockTransaction } from "@/lib/transaction-data";
 
 const BLOCK_EXPLORER_URL = process.env.NEXT_PUBLIC_BLOCK_EXPLORER_URL;
@@ -35,10 +40,6 @@ function executionTimeUs(tx: BlockTransaction): number | null {
 
 function stateRootTimeUs(tx: BlockTransaction): number | null {
   return metering(tx)?.bundle?.stateRootTimeUs ?? null;
-}
-
-function gasUsed(tx: BlockTransaction): number | null {
-  return metering(tx)?.transaction?.gasUsed ?? null;
 }
 
 interface PageProps {
@@ -143,97 +144,6 @@ function EventHistory({
   );
 }
 
-function getHeatmapStyle(
-  timeUs: number,
-  maxTime: number,
-): { bg: string; text: string } {
-  if (maxTime === 0) return { bg: "bg-amber-50", text: "text-amber-700" };
-  const ratio = Math.min(timeUs / maxTime, 1);
-  if (ratio < 0.2) return { bg: "bg-amber-100", text: "text-amber-800" };
-  if (ratio < 0.4) return { bg: "bg-amber-200", text: "text-amber-900" };
-  if (ratio < 0.6) return { bg: "bg-orange-200", text: "text-orange-900" };
-  if (ratio < 0.8) return { bg: "bg-orange-300", text: "text-orange-950" };
-  return { bg: "bg-red-300", text: "text-red-950" };
-}
-
-function TransactionRow({
-  tx,
-  maxTotalTime,
-}: {
-  tx: BlockTransaction;
-  maxTotalTime: number;
-}) {
-  const hasBundle = tx.bundleId !== null;
-  const execTime = executionTimeUs(tx);
-  const srTime = stateRootTimeUs(tx);
-  const hasMetering = execTime !== null;
-  const totalTime = (execTime ?? 0) + (srTime ?? 0);
-  const heatmapStyle = hasMetering
-    ? getHeatmapStyle(totalTime, maxTotalTime)
-    : null;
-  const txGasUsed = gasUsed(tx);
-
-  const content = (
-    <div
-      className={`flex items-center gap-4 px-4 py-3 border-b border-gray-100 last:border-b-0 transition-colors bg-white hover:bg-gray-50 ${hasBundle ? "cursor-pointer" : ""}`}
-    >
-      <div className="w-12 text-center">
-        <span className="text-xs font-medium text-gray-500">{tx.index}</span>
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          {BLOCK_EXPLORER_URL ? (
-            <a
-              href={`${BLOCK_EXPLORER_URL}/tx/${tx.hash}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-mono text-sm text-blue-600 hover:underline break-all"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {tx.hash}
-            </a>
-          ) : (
-            <span className="font-mono text-sm text-gray-900 break-all">
-              {tx.hash}
-            </span>
-          )}
-        </div>
-        <div className="text-xs text-gray-500 mt-0.5">
-          {tx.from.slice(0, 6)}...{tx.from.slice(-4)}
-          {tx.to && (
-            <>
-              {" → "}
-              {tx.to.slice(0, 6)}...{tx.to.slice(-4)}
-            </>
-          )}
-        </div>
-      </div>
-      <div className="text-right">
-        {hasMetering && heatmapStyle ? (
-          <span
-            className={`inline-block px-2 py-0.5 rounded text-sm font-medium ${heatmapStyle.bg} ${heatmapStyle.text}`}
-          >
-            {totalTime.toLocaleString()}μs
-          </span>
-        ) : (
-          <div className="text-sm font-medium text-gray-400">—</div>
-        )}
-        <div className="text-xs text-gray-500 mt-0.5">
-          {txGasUsed != null
-            ? `${txGasUsed.toLocaleString()} / ${tx.gasLimit.toLocaleString()} gas`
-            : `${tx.gasLimit.toLocaleString()} gas limit`}
-        </div>
-      </div>
-    </div>
-  );
-
-  if (hasBundle) {
-    return <Link href={`/bundles/${tx.bundleId}`}>{content}</Link>;
-  }
-
-  return content;
-}
-
 function BlockStats({ block }: { block: BlockData }) {
   const meteredTxs = block.transactions.filter(
     (tx) => executionTimeUs(tx) !== null,
@@ -257,13 +167,13 @@ function BlockStats({ block }: { block: BlockData }) {
           <div>
             <div className="text-xs text-gray-500 mb-1">Block Number</div>
             <div className="text-xl font-semibold text-gray-900">
-              #{block.number.toLocaleString()}
+              #{formatInteger(block.number)}
             </div>
           </div>
           <div>
             <div className="text-xs text-gray-500 mb-1">Transactions</div>
             <div className="text-xl font-semibold text-gray-900">
-              {block.transactions.length}
+              {formatInteger(block.transactions.length)}
             </div>
           </div>
           <div>
@@ -286,23 +196,29 @@ function BlockStats({ block }: { block: BlockData }) {
           </div>
         </div>
       </div>
-      <div className="border-t border-gray-100 px-5 py-3 bg-gray-50/50 grid grid-cols-3 gap-4 text-xs">
+      <div className="border-t border-gray-100 px-5 py-3 bg-gray-50/50 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
         <div>
           <span className="text-black">Gas Used</span>
           <span className="ml-2 font-medium text-black">
-            {block.gasUsed.toLocaleString()}
+            {formatInteger(block.gasUsed)}
           </span>
         </div>
         <div>
           <span className="text-black">Gas Limit</span>
           <span className="ml-2 font-medium text-black">
-            {block.gasLimit.toLocaleString()}
+            {formatInteger(block.gasLimit)}
           </span>
         </div>
         <div>
           <span className="text-black">Timestamp</span>
           <span className="ml-2 font-medium text-black">
             {new Date(Number(block.timestamp) * 1000).toLocaleString()}
+          </span>
+        </div>
+        <div>
+          <span className="text-black">Base Fee</span>
+          <span className="ml-2 font-medium text-black">
+            {formatGwei(block.baseFeePerGas)}
           </span>
         </div>
       </div>
@@ -363,14 +279,18 @@ export default function BlockPage({ params }: PageProps) {
     );
   }
 
-  const maxTotalTime = data
-    ? Math.max(
-        ...data.transactions
-          .filter((tx) => executionTimeUs(tx) !== null)
-          .map((tx) => (executionTimeUs(tx) ?? 0) + (stateRootTimeUs(tx) ?? 0)),
-        0,
-      )
-    : 0;
+  const transactionRows: TransactionTableItem[] =
+    data?.transactions.map((tx) => ({
+      hash: tx.hash,
+      blockNumber: tx.blockNumber ?? data.number,
+      transactionIndex: tx.index,
+      blockTimestamp: tx.blockTimestamp ?? data.timestamp,
+      from: tx.from,
+      to: tx.to,
+      input: tx.input,
+      value: tx.value,
+      transactionFee: tx.transactionFee,
+    })) ?? [];
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -547,25 +467,10 @@ export default function BlockPage({ params }: PageProps) {
                 Transactions
               </h2>
               <Card className="overflow-hidden">
-                <div className="px-4 py-2 bg-gray-50 border-b border-gray-200 flex items-center gap-4 text-xs font-medium text-gray-500">
-                  <div className="w-12 text-center">#</div>
-                  <div className="flex-1">Transaction</div>
-                  <div className="text-right">Execution</div>
-                </div>
-                <div className="divide-y divide-gray-100 bg-white">
-                  {data.transactions.map((tx) => (
-                    <TransactionRow
-                      key={tx.hash}
-                      tx={tx}
-                      maxTotalTime={maxTotalTime}
-                    />
-                  ))}
-                </div>
-                {data.transactions.length === 0 && (
-                  <div className="py-12 text-center text-gray-500">
-                    No transactions in this block
-                  </div>
-                )}
+                <TransactionTable
+                  transactions={transactionRows}
+                  emptyMessage="No transactions in this block"
+                />
               </Card>
             </section>
 

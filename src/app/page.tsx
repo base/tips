@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { BlockTable } from "@/components/explorer-tables";
+import type { BlockSummary, BlocksResponse } from "@/lib/block-list";
 import {
   formatRejectionReason,
   type MeterBundleResponse,
   type RejectedTransaction,
 } from "@/lib/transaction-data";
-import type { BlockSummary, BlocksResponse } from "./api/blocks/route";
 import type { RejectedTransactionsResponse } from "./api/rejected/route";
 
 type Tab = "blocks" | "rejected";
@@ -63,13 +64,8 @@ function SearchBar({ onError }: { onError: (error: string | null) => void }) {
         }
         return;
       }
-      const result = await response.json();
-
-      if (result.bundle_ids && result.bundle_ids.length > 0) {
-        router.push(`/bundles/${result.bundle_ids[0]}`);
-      } else {
-        onError("No bundle found for this transaction");
-      }
+      await response.json();
+      router.push(`/txn/${hash}`);
     } catch {
       onError("Failed to fetch transaction data");
     } finally {
@@ -95,75 +91,6 @@ function SearchBar({ onError }: { onError: (error: string | null) => void }) {
         {loading ? "..." : "Search"}
       </button>
     </form>
-  );
-}
-
-function BlockRow({ block, index }: { block: BlockSummary; index: number }) {
-  const opacity = Math.max(0.3, 1 - index * 0.08);
-  const timeSince = Math.floor(Date.now() / 1000 - block.timestamp);
-  const timeAgo =
-    timeSince <= 0
-      ? "now"
-      : timeSince < 60
-        ? `${timeSince}s ago`
-        : timeSince < 3600
-          ? `${Math.floor(timeSince / 60)}m ago`
-          : `${Math.floor(timeSince / 3600)}h ago`;
-
-  return (
-    <Link
-      href={`/block/${block.hash}`}
-      className="flex items-center gap-4 px-4 py-3 border-b border-gray-100 last:border-b-0 hover:bg-gray-50 transition-all"
-      style={{ opacity }}
-    >
-      <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
-        <svg
-          className="w-5 h-5 text-blue-600"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <title>Block</title>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"
-          />
-        </svg>
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-gray-900">
-            #{block.number.toLocaleString()}
-          </span>
-          <span className="text-xs text-gray-400">{timeAgo}</span>
-        </div>
-        <div className="font-mono text-xs text-gray-500 truncate">
-          {block.hash}
-        </div>
-      </div>
-      <div className="text-right shrink-0">
-        <div className="text-sm font-medium text-gray-900">
-          {block.transactionCount}
-        </div>
-        <div className="text-xs text-gray-500">txns</div>
-      </div>
-      <svg
-        className="w-4 h-4 text-gray-400 shrink-0"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <title>View</title>
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M9 5l7 7-7 7"
-        />
-      </svg>
-    </Link>
   );
 }
 
@@ -298,11 +225,7 @@ function RejectedTxRow({
 
   return (
     <div className="border-b border-gray-100 last:border-b-0">
-      <button
-        type="button"
-        onClick={onToggle}
-        className="w-full flex items-center gap-4 px-4 py-3 hover:bg-gray-50 transition-all text-left"
-      >
+      <div className="flex items-center gap-4 px-4 py-3 transition-all hover:bg-gray-50">
         <div className="w-10 h-10 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
           <svg
             className="w-5 h-5 text-red-500"
@@ -319,7 +242,10 @@ function RejectedTxRow({
             />
           </svg>
         </div>
-        <div className="flex-1 min-w-0">
+        <Link
+          href={`/txn/${tx.txHash}`}
+          className="flex-1 min-w-0 text-left hover:text-blue-600"
+        >
           <div className="flex items-center gap-2">
             <span className="font-mono text-sm text-gray-900 break-all">
               {tx.txHash}
@@ -333,22 +259,33 @@ function RejectedTxRow({
             Block #{tx.blockNumber.toLocaleString()} —{" "}
             {formatRejectionReason(tx.reason)}
           </div>
-        </div>
-        <svg
-          className={`w-5 h-5 text-gray-400 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
+        </Link>
+        <button
+          type="button"
+          onClick={onToggle}
+          className="shrink-0 rounded p-1 hover:bg-gray-100"
+          aria-label={
+            expanded
+              ? "Collapse rejected transaction"
+              : "Expand rejected transaction"
+          }
         >
-          <title>{expanded ? "Collapse" : "Expand"}</title>
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M19 9l-7 7-7-7"
-          />
-        </svg>
-      </button>
+          <svg
+            className={`w-5 h-5 text-gray-400 transition-transform ${expanded ? "rotate-180" : ""}`}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <title>{expanded ? "Collapse" : "Expand"}</title>
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M19 9l-7 7-7-7"
+            />
+          </svg>
+        </button>
+      </div>
 
       {expanded && (
         <div className="px-4 pb-4 space-y-4">
@@ -423,8 +360,13 @@ function RejectedTxRow({
                     {tx.metering.results.map((result) => (
                       <tr key={result.txHash} className="hover:bg-gray-50">
                         <td className="px-4 py-2.5 font-mono text-gray-900">
-                          {result.txHash.slice(0, 10)}...
-                          {result.txHash.slice(-6)}
+                          <Link
+                            href={`/txn/${result.txHash}`}
+                            className="hover:text-blue-600 hover:underline"
+                          >
+                            {result.txHash.slice(0, 10)}...
+                            {result.txHash.slice(-6)}
+                          </Link>
                         </td>
                         <td className="px-4 py-2.5 font-mono text-gray-600">
                           {result.fromAddress.slice(0, 8)}...
@@ -632,6 +574,9 @@ export default function Home() {
   }, []);
   const [error, setError] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<BlockSummary[]>([]);
+  const [blocksPage, setBlocksPage] = useState<BlocksResponse["page"] | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
 
   const switchTab = useCallback((tab: Tab) => {
@@ -641,10 +586,11 @@ export default function Home() {
 
   const fetchBlocks = useCallback(async () => {
     try {
-      const response = await fetch("/api/blocks");
+      const response = await fetch("/api/blocks?limit=10");
       if (response.ok) {
         const data: BlocksResponse = await response.json();
         setBlocks(data.blocks);
+        setBlocksPage(data.page);
       }
     } catch {
       console.error("Failed to fetch blocks");
@@ -686,6 +632,18 @@ export default function Home() {
             >
               Rejected Transactions
             </button>
+            <Link
+              href="/blocks"
+              className="px-3 py-1.5 text-sm font-semibold text-gray-500 hover:text-gray-700 hover:bg-gray-50 rounded-lg transition-colors"
+            >
+              Blocks
+            </Link>
+            <Link
+              href="/txs"
+              className="px-3 py-1.5 text-sm font-semibold text-gray-500 hover:text-gray-700 hover:bg-gray-50 rounded-lg transition-colors"
+            >
+              Transactions
+            </Link>
           </div>
           {activeTab === "blocks" && <SearchBar onError={setError} />}
         </div>
@@ -749,16 +707,23 @@ export default function Home() {
                   </div>
                 </div>
               ) : blocks.length > 0 ? (
-                <div className="divide-y divide-gray-100">
-                  {blocks.map((block, index) => (
-                    <BlockRow key={block.hash} block={block} index={index} />
-                  ))}
-                </div>
+                <BlockTable blocks={blocks} />
               ) : (
                 <div className="py-12 text-center text-gray-500">
                   No blocks available
                 </div>
               )}
+              {blocksPage?.nextCursor !== null &&
+                blocksPage?.nextCursor !== undefined && (
+                  <div className="flex justify-end border-t border-gray-200 px-4 py-3">
+                    <Link
+                      href={`/blocks?cursor=${blocksPage.nextCursor}`}
+                      className="text-sm font-medium text-blue-600 hover:underline"
+                    >
+                      View all blocks →
+                    </Link>
+                  </div>
+                )}
             </Card>
           </section>
         )}
